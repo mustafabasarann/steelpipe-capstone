@@ -7,14 +7,21 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Raw company Excel data (READ-ONLY, never commit)
-data/**/*.xlsx
-data/**/*.xls
+# Generated model & metric artifacts (keep directory placeholders)
+artifacts/models/*
+artifacts/metrics/*
+!.gitkeep
 
-# Generated model & metric artifacts
-artifacts/
+# Temporary Office lock files (raw data/raw/1505 Raporu.xlsx IS tracked in this private repo)
+~$*.xlsx
+~$*.docx
+~$*.pptx
 
 # OS / Packaging
 desktop.ini
 .DS_Store
 .dist/
+
+# Local AI agent folders
+.agents/
+.claude/
