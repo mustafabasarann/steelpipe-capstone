@@ -1,0 +1,20 @@
+# Virtual environment
+.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Raw company Excel data (READ-ONLY, never commit)
+data/**/*.xlsx
+data/**/*.xls
+
+# Generated model & metric artifacts
+artifacts/
+
+# OS / Packaging
+desktop.ini
+.DS_Store
+.dist/
