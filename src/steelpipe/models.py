@@ -29,7 +29,7 @@ from .config import (
     TARGET_TENSILE,
     TARGET_YIELD,
 )
-from .features import IIWCeqTransformer
+from .features import IIWCeqTransformer, InteractionFeaturesTransformer
 from .preprocessing import build_preprocessor
 
 MODEL_ORDER: Final[tuple[str, ...]] = (
@@ -89,8 +89,10 @@ def build_model_pipeline(
     random_state: int = RANDOM_STATE,
     numeric_features: Sequence[str] = MODEL_NUMERIC_FEATURES,
     categorical_features: Sequence[str] = MODEL_CATEGORICAL_FEATURES,
+    *,
+    interaction_features: Sequence[str] = (),
 ) -> Pipeline:
-    """Build an unfitted end-to-end pipeline (IIW Ceq -> Preprocessor -> Model).
+    """Build an unfitted pipeline with IIW Ceq and opt-in row-wise interactions.
 
     All stateful transformers (imputers, encoder, optional Ridge scaler) and the
     estimator are fit strictly on training data to prevent data leakage.
@@ -101,6 +103,17 @@ def build_model_pipeline(
             f"Unknown model_name '{model_name}'. Expected one of {list(specs.keys())}."
         )
 
+    interactions = tuple(dict.fromkeys(interaction_features))
+    feature_steps: list[tuple[str, BaseEstimator]] = [("ceq", IIWCeqTransformer())]
+    if interactions:
+        feature_steps.append(
+            ("interactions", InteractionFeaturesTransformer(interactions))
+        )
+        numeric_features = (
+            *numeric_features,
+            *(name for name in interactions if name not in numeric_features),
+        )
+
     preprocessor = build_preprocessor(
         numeric_features=numeric_features,
         categorical_features=categorical_features,
@@ -108,7 +121,7 @@ def build_model_pipeline(
 
     return Pipeline(
         steps=[
-            ("ceq", IIWCeqTransformer()),
+            *feature_steps,
             ("preprocessor", preprocessor),
             ("model", specs[model_name]),
         ]

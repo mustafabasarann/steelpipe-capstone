@@ -41,11 +41,25 @@ pip install -r requirements.txt
 python -m src.steelpipe.cli run-all
 
 # 5. Test paketini doğrulayın
-pytest -v
+python -m pytest -v
 
 # 6. Streamlit karar destek arayüzünü başlatın
 streamlit run app/streamlit_app.py
 ```
+
+---
+
+## Akma dayanımı deneyleri
+
+`run-all` komutu, `artifacts/metrics/yield_oof_diagnostics.csv` içinde sipariş bazlı GroupKFold hata dökümünü de üretir. `fold` alanı boş olan satırlar, tüm doğrulama katlarının birleştirilmiş OOF tahminlerini özetler. Negatif `bias_mpa` düşük tahmin eğilimini gösterir. `order_weighted_mae_mpa`, önce her siparişin MAE değerini hesaplar, sonra bunlara eşit ağırlık verir. `p90_abs_error_mpa` mutlak hatanın 90. yüzdeliğidir. Kayıt sayısı sıfır olan kalite ve kat çiftlerinde hata alanları boştur.
+
+İki proses etkileşimini ayrı ayrı ve düzenlileştirilmiş XGBoost adaylarını değerlendirmek için mevcut sanal ortamdan çalıştırın.
+
+```powershell
+.\.venv\Scripts\python.exe -m src.steelpipe.yield_experiments
+```
+
+Deney komutu `yield_experiment_comparison.csv`, `yield_experiment_diagnostics.csv` ve `yield_experiment_settings.json` dosyalarını `artifacts/metrics/` altında üretir. Model ayarları yalnızca dış katın eğitim verisi içinde sipariş bazlı doğrulamayla seçilir. Yeni üretim lotlarına genelleme için `Sipariş` ve `Stok no` alanlarının lot ve tekrarlı ölçümlerle ilişkisinin firma tarafından doğrulanması gerekir.
 
 ---
 
@@ -70,6 +84,7 @@ steel_pipe_proje/
 │       ├── preprocessing.py   # Eğitim katlamasına fit edilen ColumnTransformer
 │       ├── models.py          # Model tanımları ve joblib kaydetme/yükleme
 │       ├── evaluation.py      # Random KFold vs Sipariş GroupKFold & grade MAE
+│       ├── yield_experiments.py # Akma özellik ve model deneyleri
 │       ├── anomaly.py         # Silmesiz Isolation Forest bayraklama
 │       └── cli.py             # `python -m src.steelpipe.cli run-all`
 ├── app/
@@ -105,5 +120,12 @@ git checkout -b gokhan/yield-feature-experiments
 - **Definition of Done (PR öncesi zorunlu kapı):** Her PR öncesinde `.venv` içinde aşağıdaki iki komut çalıştırılıp tamamının geçtiği doğrulanmalıdır:
   ```powershell
   python -m src.steelpipe.cli run-all
-  pytest -v
+  python -m pytest -v
+  ```
+
+- **Yerel geri dönüş** için çalışma ağacı temizken aşağıdaki komutlarla `main` dalına geçin ve o dalın çıktılarını üretin. Açık Streamlit oturumunu daha sonra yeniden çalıştırın.
+
+  ```powershell
+  git switch main
+  .\.venv\Scripts\python.exe -m src.steelpipe.cli run-all
   ```

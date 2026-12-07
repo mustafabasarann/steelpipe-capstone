@@ -1,14 +1,24 @@
-"""Leakage-free domain feature engineering (IIW Carbon Equivalent).
+"""Row-wise IIW Carbon Equivalent and optional process interactions.
 
 Owner: Gökhan (features.py).
 """
 
 from __future__ import annotations
 
+from typing import Final
+
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 
 from .config import CEQ_COLUMN, CEQ_WEIGHTS
+
+CEQ_DEFORMATION_INTERACTION: Final[str] = "Ceq × Sç.Def"
+FURNACE_TEMPERATURE_SPEED_INTERACTION: Final[str] = "Fırın Sıc. × Fırın Hız"
+
+_INTERACTION_INPUTS: Final[dict[str, tuple[str, str]]] = {
+    CEQ_DEFORMATION_INTERACTION: (CEQ_COLUMN, "Sç.Def"),
+    FURNACE_TEMPERATURE_SPEED_INTERACTION: ("Fırın Sıc.", "Fırın Hız"),
+}
 
 
 def compute_iiw_ceq(df: pd.DataFrame) -> pd.Series:
@@ -56,3 +66,29 @@ class IIWCeqTransformer(BaseEstimator, TransformerMixin):
         if not isinstance(X, pd.DataFrame):
             raise TypeError("IIWCeqTransformer expects a pandas DataFrame input.")
         return add_engineered_features(X)
+
+
+class InteractionFeaturesTransformer(TransformerMixin, BaseEstimator):
+    """Multiply selected pairs of columns within each row after computing Ceq."""
+
+    def __init__(self, features: tuple[str, ...]) -> None:
+        self.features = features
+
+    def fit(
+        self, X: pd.DataFrame, y: pd.Series | None = None
+    ) -> "InteractionFeaturesTransformer":
+        """Validate the requested names without learning from the data."""
+        unknown_features = set(self.features).difference(_INTERACTION_INPUTS)
+        if unknown_features:
+            raise ValueError(f"Unknown interaction features: {sorted(unknown_features)}.")
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        """Return a copy with interactions, leaving missing products to imputation."""
+        enriched = X.copy()
+        for feature in self.features:
+            left, right = _INTERACTION_INPUTS[feature]
+            left_values = pd.to_numeric(X[left]).astype(float)
+            right_values = pd.to_numeric(X[right]).astype(float)
+            enriched[feature] = left_values * right_values
+        return enriched

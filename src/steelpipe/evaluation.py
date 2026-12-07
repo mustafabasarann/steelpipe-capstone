@@ -6,6 +6,7 @@ Compares Random 5-Fold KFold vs Sipariş-based 5-Fold GroupKFold on identical da
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -35,13 +36,14 @@ from .models import BEST_MODEL_NAME, MODEL_ORDER, build_model_pipeline
 
 @dataclass(frozen=True)
 class EvaluationResult:
-    """Container for cross-validation comparison, grade errors, and split manifest."""
+    """Container for cross-validation comparison, error diagnostics, and split manifest."""
 
     cv_summary_df: pd.DataFrame
     cv_details: dict[str, Any]
     grade_errors_df: pd.DataFrame
     split_manifest: dict[str, Any]
     oof_predictions: dict[str, dict[str, dict[str, np.ndarray]]]
+    yield_oof_diagnostics_df: pd.DataFrame | None = None
 
 
 def build_cv_splits(
@@ -208,6 +210,85 @@ def compute_grade_error_table(
     return pd.DataFrame(rows)
 
 
+def _summarize_yield_errors(frame: pd.DataFrame) -> dict[str, int | float]:
+    """Summarize row errors and give each order equal weight in the order MAE."""
+    by_order = frame.groupby(GROUP_COLUMN, sort=False, dropna=False).agg(
+        mae=("absolute_error", "mean"),
+        sse=("squared_error", "sum"),
+    )
+    total_sse = float(by_order["sse"].sum())
+    largest_order_share = (
+        100.0 * float(by_order["sse"].max()) / total_sse
+        if total_sse > 0.0
+        else np.nan
+    )
+    return {
+        "n_rows": len(frame),
+        "n_orders": len(by_order),
+        "bias_mpa": round(float(frame["signed_error"].mean()), 4),
+        "mae_mpa": round(float(frame["absolute_error"].mean()), 4),
+        "order_weighted_mae_mpa": round(float(by_order["mae"].mean()), 4),
+        "rmse_mpa": round(float(np.sqrt(frame["squared_error"].mean())), 4),
+        "p90_abs_error_mpa": round(float(frame["absolute_error"].quantile(0.90)), 4),
+        "largest_order_sse_share_pct": round(largest_order_share, 4),
+    }
+
+
+def compute_yield_oof_diagnostics(
+    df: pd.DataFrame,
+    yield_oof_by_model: Mapping[str, np.ndarray],
+    group_splits: list[tuple[np.ndarray, np.ndarray]],
+) -> pd.DataFrame:
+    """Report pooled and per-fold Akma OOF errors overall and by steel grade.
+
+    Predictions must follow the positional row order of df. Fold numbers match
+    the zero-based split manifest. A blank fold indicates pooled predictions.
+    Grade/fold combinations with no observations have zero support and blank metrics.
+    """
+    if not yield_oof_by_model:
+        raise ValueError("At least one model's OOF predictions are required.")
+
+    fold_for_row = np.full(len(df), -1, dtype=int)
+    validation_count = np.zeros(len(df), dtype=int)
+    for fold, (_, val_indices) in enumerate(group_splits):
+        fold_for_row[val_indices] = fold
+        np.add.at(validation_count, val_indices, 1)
+    if not np.all(validation_count == 1):
+        raise ValueError("Each row must occur in exactly one validation fold.")
+
+    metadata = df[[GRADE_COLUMN, GROUP_COLUMN]].reset_index(drop=True)
+    metadata["fold"] = fold_for_row
+    actual_yield = df[TARGET_YIELD].to_numpy(dtype=float)
+    rows: list[dict[str, Any]] = []
+    for model_name, predictions in yield_oof_by_model.items():
+        predictions = np.asarray(predictions, dtype=float)
+        if predictions.shape != actual_yield.shape or not np.isfinite(predictions).all():
+            raise ValueError(f"Expected one finite OOF prediction per row for {model_name}.")
+        residuals = predictions - actual_yield
+        model_rows = metadata.assign(
+            signed_error=residuals,
+            absolute_error=np.abs(residuals),
+            squared_error=np.square(residuals),
+        )
+        grade_groups = model_rows.groupby(GRADE_COLUMN, sort=True, dropna=False)
+        for grade, grade_rows in [(None, model_rows), *grade_groups]:
+            labels = {
+                "model": model_name,
+                "scope": "overall" if grade is None else "grade",
+                GRADE_COLUMN: grade,
+            }
+            rows.append({**labels, "fold": None, **_summarize_yield_errors(grade_rows)})
+            by_fold = dict(tuple(grade_rows.groupby("fold", sort=False)))
+            empty = grade_rows.iloc[:0]
+            for fold in range(len(group_splits)):
+                fold_summary = _summarize_yield_errors(by_fold.get(fold, empty))
+                rows.append({**labels, "fold": fold, **fold_summary})
+
+    diagnostics = pd.DataFrame(rows)
+    diagnostics["fold"] = diagnostics["fold"].astype("Int64")
+    return diagnostics
+
+
 def evaluate_models(
     df: pd.DataFrame,
     validation_report: DataValidationReport | None = None,
@@ -337,6 +418,9 @@ def evaluate_models(
         grade_errors_df=grade_errors_df,
         split_manifest=split_manifest,
         oof_predictions=oof_predictions,
+        yield_oof_diagnostics_df=compute_yield_oof_diagnostics(
+            df, oof_predictions["group_kfold"][TARGET_YIELD], group_splits
+        ),
     )
 
 
@@ -344,7 +428,7 @@ def save_evaluation_artifacts(
     result: EvaluationResult,
     metrics_dir: Path | None = None,
 ) -> dict[str, Path]:
-    """Persist CV comparison (JSON & CSV), grade errors (CSV), and split manifest (JSON)."""
+    """Persist CV comparison, error diagnostics, and the split manifest."""
     out_dir = metrics_dir if metrics_dir is not None else METRICS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -364,9 +448,16 @@ def save_evaluation_artifacts(
         encoding="utf-8",
     )
 
-    return {
+    paths = {
         "cv_comparison_csv": cv_csv_path,
         "cv_comparison_json": cv_json_path,
         "grade_errors_csv": grade_csv_path,
         "split_manifest_json": manifest_json_path,
     }
+    if result.yield_oof_diagnostics_df is not None:
+        diagnostics_path = out_dir / "yield_oof_diagnostics.csv"
+        result.yield_oof_diagnostics_df.to_csv(
+            diagnostics_path, index=False, encoding="utf-8-sig"
+        )
+        paths["yield_oof_diagnostics_csv"] = diagnostics_path
+    return paths
