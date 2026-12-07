@@ -61,6 +61,11 @@ PROTOCOL_LABELS: dict[str, str] = {
     "group_kfold": "Sipariş 5-Fold GroupKFold",
 }
 
+# Chart colors with contrast on both light and dark plot backgrounds.
+CHART_BLUE = "#407bb0"
+CHART_RED = "#d14b4f"
+CHART_AMBER = "#d97706"
+
 REQUIRED_ARTIFACTS: dict[str, Path] = {
     "schema_report.json": METRICS_DIR / "schema_report.json",
     "cv_comparison.csv": METRICS_DIR / "cv_comparison.csv",
@@ -139,7 +144,7 @@ def check_out_of_range_values(
 
 
 def apply_corporate_styles() -> None:
-    """Apply subtle industrial styling for headers, metric cards, and disclaimers."""
+    """Style banners and keep metric text readable in narrow columns."""
     st.markdown(
         """
         <style>
@@ -170,11 +175,14 @@ def apply_corporate_styles() -> None:
             font-size: 0.9rem;
             margin-bottom: 1rem;
         }
-        div[data-testid="stMetric"] {
-            background-color: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 0.5rem;
-            padding: 0.65rem 0.9rem;
+        [data-testid="stMetric"] .stMarkdownEllipsis,
+        [data-testid="stMetric"] .stMarkdownEllipsis p {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            text-overflow: clip;
+        }
+        [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] {
+            font-size: clamp(1.375rem, 2.2vw, 2rem);
         }
         </style>
         """,
@@ -204,7 +212,7 @@ def render_sidebar(
         group_folds = split_manifest["protocols"]["group_kfold"]["folds"]
         all_zero_overlap = all(bool(f["zero_group_overlap"]) for f in group_folds)
         if all_zero_overlap:
-            st.success("GroupKFold Sipariş çakışması: 0 (sızıntı doğrulandı)")
+            st.success("GroupKFold sipariş çakışması: 0 (eğitim ve doğrulama kümeleri ayrık)")
 
         st.markdown("---")
         st.caption(
@@ -221,16 +229,17 @@ def render_tab_data_summary(
     st.subheader("Veri & Şema Özeti")
 
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Toplam Kayıt", f"{schema_report['n_rows']:,}")
-    c2.metric("Benzersiz Sipariş", f"{schema_report['n_unique_orders']:,}")
-    c3.metric("Çelik Kalitesi", f"{schema_report['n_unique_grades']:,}")
+    c1.metric("Toplam Kayıt", f"{schema_report['n_rows']:,}", border=True)
+    c2.metric("Benzersiz Sipariş", f"{schema_report['n_unique_orders']:,}", border=True)
+    c3.metric("Çelik Kalitesi", f"{schema_report['n_unique_grades']:,}", border=True)
     c4.metric(
         "Doğrultma Mak. Boş",
         f"{schema_report['straightening_missing_count']} / {schema_report['n_rows']}",
         delta=f"%{schema_report['straightening_missing_rate'] * 100:.2f} (model dışı)",
         delta_color="off",
+        border=True,
     )
-    c5.metric("Akma ≥ Çekme İhlali", str(schema_report["yield_ge_tensile_count"]))
+    c5.metric("Akma ≥ Çekme İhlali", str(schema_report["yield_ge_tensile_count"]), border=True)
 
     st.caption(
         "Ham Excel dosyası salt-okunur olarak okunmuştur. 19 ham sütunun 18'inde eksik değer 0'dır; "
@@ -259,7 +268,7 @@ def render_tab_data_summary(
             x=GRADE_COLUMN,
             y="Kayıt Sayısı",
             text="Kayıt Sayısı",
-            color_discrete_sequence=["#1d3f5e"],
+            color_discrete_sequence=[CHART_BLUE],
         )
         fig_grades.update_traces(textposition="outside")
         fig_grades.update_layout(
@@ -294,7 +303,7 @@ def render_tab_data_summary(
             df_excel,
             x=TARGET_TENSILE,
             nbins=30,
-            color_discrete_sequence=["#1d3f5e"],
+            color_discrete_sequence=[CHART_BLUE],
             title=f"{TARGET_TENSILE} Dağılımı (Min: {t_vals.min():.1f} · Medyan: {t_vals.median():.1f} · Maks: {t_vals.max():.1f} MPa)",
         )
         fig_t.update_layout(
@@ -338,8 +347,8 @@ def _build_cv_r2_figure(cv_df: pd.DataFrame, target_col: str) -> go.Figure:
         error_y="r2_std",
         text=sub["r2_mean"].map(lambda v: f"{v:.3f}"),
         color_discrete_map={
-            PROTOCOL_LABELS["random_kfold"]: "#1d3f5e",
-            PROTOCOL_LABELS["group_kfold"]: "#d97706",
+            PROTOCOL_LABELS["random_kfold"]: CHART_BLUE,
+            PROTOCOL_LABELS["group_kfold"]: CHART_AMBER,
         },
         title=f"{target_col} — Random KFold vs Sipariş GroupKFold (R²)",
     )
@@ -347,7 +356,7 @@ def _build_cv_r2_figure(cv_df: pd.DataFrame, target_col: str) -> go.Figure:
     fig.add_hline(
         y=r2_ref,
         line_dash="dash",
-        line_color="#b91c1c",
+        line_color=CHART_RED,
         annotation_text=f"Referans Eşik R² = {r2_ref:.2f}",
         annotation_position="top left",
     )
@@ -429,8 +438,8 @@ def render_tab_validation(
         barmode="group",
         text=melted["MAE (MPa)"].map(lambda v: f"{v:.1f}"),
         color_discrete_map={
-            "Çekme MAE (MPa)": "#1d3f5e",
-            "Akma MAE (MPa)": "#b91c1c",
+            "Çekme MAE (MPa)": CHART_BLUE,
+            "Akma MAE (MPa)": CHART_RED,
         },
         title="En Sık 6 Çelik Kalitesinde GroupKFold OOF Ortalama Mutlak Hata (MAE)",
     )
@@ -472,10 +481,22 @@ def render_tab_anomalies(anomalies_df: pd.DataFrame) -> None:
     max_score = float(df["anomaly_score"].max())
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Toplam İncelenen Kayıt", f"{total_rows:,}")
-    k2.metric("Bayraklanan Anomali", f"{flagged_count} / {total_rows}", delta=f"%{flagged_rate:.2f}", delta_color="off")
-    k3.metric("Otomatik Silinen Kayıt", "0", delta="Silme yok · Yalnızca uyarı", delta_color="off")
-    k4.metric("En Yüksek Anomali Skoru", f"{max_score:.4f}")
+    k1.metric("Toplam İncelenen Kayıt", f"{total_rows:,}", border=True)
+    k2.metric(
+        "Bayraklanan Anomali",
+        f"{flagged_count} / {total_rows}",
+        delta=f"%{flagged_rate:.2f}",
+        delta_color="off",
+        border=True,
+    )
+    k3.metric(
+        "Otomatik Silinen Kayıt",
+        "0",
+        delta="Silme yok · Yalnızca uyarı",
+        delta_color="off",
+        border=True,
+    )
+    k4.metric("En Yüksek Anomali Skoru", f"{max_score:.4f}", border=True)
 
     st.caption(
         "Isolation Forest yalnızca şüpheli kayıtları bayraklar ve skorlar (`anomaly_score > 0` bayraklı kayıtları "
@@ -494,15 +515,15 @@ def render_tab_anomalies(anomalies_df: pd.DataFrame) -> None:
         barmode="overlay",
         opacity=0.8,
         color_discrete_map={
-            "Normal Kayıt": "#1d3f5e",
-            "Bayraklı Anomali": "#dc2626",
+            "Normal Kayıt": CHART_BLUE,
+            "Bayraklı Anomali": CHART_RED,
         },
         title="Anomali Skoru Dağılımı (Normal vs Bayraklı Kayıtlar)",
     )
     fig_anom.add_vline(
         x=0.0,
         line_dash="dash",
-        line_color="#7f1d1d",
+        line_color=CHART_AMBER,
         annotation_text="Bayrak Eşiği (0.0)",
         annotation_position="top right",
     )
@@ -680,10 +701,10 @@ def render_tab_simulator(
     st.markdown("---")
     st.markdown("#### Tahmin Sonuçları")
     r1, r2, r3, r4 = st.columns(4)
-    r1.metric("Tahmini Çekme Dayanımı", f"{pred_tensile:.1f} MPa")
-    r2.metric("Tahmini Akma Dayanımı", f"{pred_yield:.1f} MPa")
-    r3.metric("Otomatik IIW Ceq", f"{ceq_value:.4f}")
-    r4.metric("Akma / Çekme Oranı", f"{yield_ratio:.3f}")
+    r1.metric("Tahmini Çekme Dayanımı", f"{pred_tensile:.1f} MPa", border=True)
+    r2.metric("Tahmini Akma Dayanımı", f"{pred_yield:.1f} MPa", border=True)
+    r3.metric("Otomatik IIW Ceq", f"{ceq_value:.4f}", border=True)
+    r4.metric("Akma / Çekme Oranı", f"{yield_ratio:.3f}", border=True)
 
     if pred_yield >= pred_tensile:
         st.error(
