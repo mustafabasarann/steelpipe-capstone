@@ -30,6 +30,7 @@ from steelpipe.evaluation.splits import (
     load_manifest,
     write_manifest,
 )
+from steelpipe.evaluation.tuning import load_nested_config, run_nested
 from steelpipe.models.bundle import load_model_config, train_bundle
 
 
@@ -88,10 +89,15 @@ def _experiment(args: argparse.Namespace) -> int:
     dataset = load_company(contract)
     manifest = load_manifest(group_ids(dataset.frame, contract), dataset.sha256)
     record = run_experiment(config, dataset, contract, manifest)
-    print(f"{config.name}: {record['seconds']} s")
+    _print_summary(config.name, record)
+    return 0
+
+
+def _print_summary(name: str, record: dict) -> None:
+    print(f"{name}: {record['seconds']} s")
     for target, result in record["summary"].items():
-        print(f"\n{target}   {'MAE':>16}{'RMSE':>16}{'R2':>16}")
-        for name, values in result["models"].items() if "models" in result else result.items():
+        print(f"\n{target:<30}{'MAE':>16}{'RMSE':>16}{'R2':>16}")
+        for model, values in result["models"].items() if "models" in result else result.items():
             if "interval_95" in values:
                 cells = [
                     f"{values[m]:.{d}f} [{values['interval_95'][m][0]:.{d}f},"
@@ -103,7 +109,19 @@ def _experiment(args: argparse.Namespace) -> int:
                     f"{values[m]['mean']:.{d}f} sd {values[m]['sd']:.{d}f}"
                     for m, d in (("mae", 2), ("rmse", 2), ("r2", 3))
                 ]
-            print(f"{name:<14}" + "".join(f"{cell:>20}" for cell in cells))
+            print(f"{model:<30}" + "".join(f"{cell:>20}" for cell in cells))
+
+
+def _tune(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    config = load_nested_config(args.config)
+    dataset = load_company(contract)
+    manifest = load_manifest(group_ids(dataset.frame, contract), dataset.sha256)
+    record = run_nested(config, dataset, contract, manifest)
+    _print_summary(config.name, record)
+    for target, found in record["final"].items():
+        print(f"\n{target} outer selections: {record['selected_counts'][target]}")
+        print(f"{target} choice on all records: {found['choice']}")
     return 0
 
 
@@ -112,13 +130,15 @@ def _compare(args: argparse.Namespace) -> int:
     dataset = load_company(contract)
     predictions = load_predictions(args.experiment, dataset.sha256)
     table = compare_models(predictions, dataset.frame, contract, args.draws)
+    if args.against:
+        table = table[(table["first"] == args.against) | (table["second"] == args.against)]
     print(f"first minus second, 95% intervals, {args.draws} draws")
-    print(f"{'':<42}{'difference':>10}{'order groups':>20}{'chemistry groups':>20}")
+    print(f"{'':<72}{'difference':>10}{'order groups':>20}{'chemistry groups':>20}")
     for row in table.itertuples():
         pair = f"{row.target}  {row.first} - {row.second}  {row.metric}"
         order = f"[{row.order_low:.3f}, {row.order_high:.3f}]"
         chemistry = f"[{row.chemistry_low:.3f}, {row.chemistry_high:.3f}]"
-        print(f"{pair:<42}{row.difference:>10.3f}{order:>20}{chemistry:>20}")
+        print(f"{pair:<72}{row.difference:>10.3f}{order:>20}{chemistry:>20}")
     return 0
 
 
@@ -126,9 +146,9 @@ def _train(_: argparse.Namespace) -> int:
     config = load_model_config()
     info = train_bundle(config, load_company(load_contract()))
     print(f"{info['status']} model trained on {info['records']} records, from {info['experiment']}")
-    for target, name in info["models"].items():
+    for target, choice in info["models"].items():
         margin = info["error_margins"][target]["overall"]
-        print(f"  {target}: {name}, 90% of grouped errors within {margin:.1f} MPa")
+        print(f"  {target}: {choice['model']}, 90% of grouped errors within {margin:.1f} MPa")
     return 0
 
 
@@ -146,8 +166,12 @@ def build_parser() -> argparse.ArgumentParser:
     experiment = commands.add_parser("experiment", help="run a declared experiment once")
     experiment.add_argument("config", type=Path)
     experiment.set_defaults(handler=_experiment)
+    tune = commands.add_parser("tune", help="run a declared nested tuning once")
+    tune.add_argument("config", type=Path)
+    tune.set_defaults(handler=_tune)
     compare = commands.add_parser("compare", help="compare all models of a grouped experiment")
     compare.add_argument("experiment")
+    compare.add_argument("--against", help="show only pairs with this model")
     compare.add_argument("--draws", type=int, default=COMPARISON_DRAWS)
     compare.set_defaults(handler=_compare)
     train = commands.add_parser("train", help="fit the models named in configs/model.toml")

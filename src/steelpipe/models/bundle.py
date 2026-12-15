@@ -21,11 +21,12 @@ from steelpipe.evaluation.experiment import (
     EXPERIMENTS_DIR,
     GRADE_MIN_RECORDS,
     TARGETS,
+    ExperimentConfig,
     load_predictions,
     prediction_matrix,
 )
+from steelpipe.evaluation.tuning import SELECTED, Choice, choice_from_dict
 from steelpipe.features.build import CATEGORICAL, NUMERIC, FeatureSpec, build_features
-from steelpipe.models.registry import make_model
 
 MODEL_CONFIG = PROJECT_ROOT / "configs" / "model.toml"
 BUNDLE_DIR = PROJECT_ROOT / "artifacts" / "models" / "current"
@@ -45,7 +46,7 @@ class ModelConfig(BaseModel):
 @dataclass(frozen=True)
 class Bundle:
     models: dict[str, Any]
-    features: FeatureSpec
+    features: dict[str, FeatureSpec]
     info: dict
 
 
@@ -101,33 +102,49 @@ def error_margins(predictions: pd.DataFrame, frame: pd.DataFrame, models: dict) 
     return margins
 
 
+def _choice(target: str, name: str, record: dict) -> Choice:
+    if name == SELECTED:
+        if "final" not in record:
+            raise DataError("'selected' needs a nested tuning experiment")
+        return choice_from_dict(record["final"][target]["choice"])
+    if "final" in record:
+        raise DataError("a nested tuning experiment only supports the model name 'selected'")
+    (_, _, spec), *others = ExperimentConfig.model_validate(record["config"]).runs()
+    if any(other != spec for _, _, other in others):
+        raise DataError("the cited experiment must use a single feature set")
+    return Choice(name, spec, {}, record["summary"][target]["models"][name]["mae"])
+
+
 def train_bundle(
     config: ModelConfig,
     dataset: Dataset,
     folder: Path = BUNDLE_DIR,
     experiments: Path = EXPERIMENTS_DIR,
 ) -> dict:
-    """Fit on all records with exactly the features that the cited experiment evaluated."""
+    """Fit on all records exactly what the cited experiment evaluated.
+
+    The model name "selected" means the nested selection procedure: its settings come from
+    running the same procedure on all records, its error from the outer folds.
+    """
     predictions = load_predictions(config.experiment, dataset.sha256, experiments)
     record = json.loads(
         (experiments / config.experiment / "result.json").read_text(encoding="utf-8")
     )
     if set(config.models) != set(TARGETS):
         raise DataError("the model configuration must name a model for every target")
-    features = FeatureSpec.model_validate(record["config"]["features"])
+    choices = {target: _choice(target, name, record) for target, name in config.models.items()}
     frame = dataset.frame
-    inputs = build_features(frame, features)
     models = {
-        target: make_model(name, features, seed=0).fit(inputs, frame[target])
-        for target, name in config.models.items()
+        target: choice.build(seed=0).fit(build_features(frame, choice.features), frame[target])
+        for target, choice in choices.items()
     }
     folder.mkdir(parents=True, exist_ok=True)
     joblib.dump(models, folder / "models.joblib")
     info = {
         "status": config.status,
         "experiment": config.experiment,
-        "models": config.models,
-        "features": features.model_dump(),
+        "evaluated_as": config.models,
+        "models": {target: choice.as_dict() for target, choice in choices.items()},
         "records": len(frame),
         "data_sha256": dataset.sha256,
         "models_sha256": sha256((folder / "models.joblib").read_bytes()).hexdigest(),
@@ -162,6 +179,9 @@ def load_bundle(folder: Path = BUNDLE_DIR) -> Bundle:
         raise DataError("the model was made with other library versions; train again")
     return Bundle(
         joblib.load(folder / "models.joblib"),
-        FeatureSpec.model_validate(info["features"]),
+        {
+            target: FeatureSpec.model_validate(stored["features"])
+            for target, stored in info["models"].items()
+        },
         info,
     )

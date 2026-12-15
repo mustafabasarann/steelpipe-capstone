@@ -97,16 +97,17 @@ class PredictionService:
         return PipeInputs(grade=grade, **numeric, **machines)
 
     def predict(self, inputs: PipeInputs) -> Prediction:
-        features = build_features(pd.DataFrame([inputs.model_dump()]), self._bundle.features)
-        uts, ys = (self._estimate(target, inputs.grade, features) for target in ("uts", "ys"))
+        frame = pd.DataFrame([inputs.model_dump()])
+        uts, ys = (self._estimate(target, inputs.grade, frame) for target in ("uts", "ys"))
         warnings = self._support_warnings(inputs)
         if ys.value >= uts.value:
             warnings.append("Akma tahmini Çekme tahmininden küçük değil. Bu sonucu kullanmayın.")
         return Prediction(uts, ys, tuple(warnings))
 
-    def _estimate(self, target: str, grade: str, features: pd.DataFrame) -> Estimate:
+    def _estimate(self, target: str, grade: str, frame: pd.DataFrame) -> Estimate:
         margins = self.info["error_margins"][target]
         specific = margins["by_grade"].get(grade)
+        features = build_features(frame, self._bundle.features[target])
         value = float(self._bundle.models[target].predict(features)[0])
         return Estimate(value, specific or margins["rare"], specific is not None)
 

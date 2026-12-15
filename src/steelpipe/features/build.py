@@ -25,6 +25,10 @@ class FeatureSpec(BaseModel):
     use_grade: bool = True
 
     @property
+    def label(self) -> str:
+        return f"ceq={self.carbon_equivalent} grade={'yes' if self.use_grade else 'no'}"
+
+    @property
     def numeric(self) -> list[str]:
         return [*NUMERIC, *([] if self.carbon_equivalent == "none" else ["ceq"])]
 

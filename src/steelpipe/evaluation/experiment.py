@@ -6,6 +6,7 @@ import json
 import subprocess
 import time
 import tomllib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from itertools import combinations
 from pathlib import Path
@@ -14,7 +15,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from steelpipe.data.contract import PROJECT_ROOT, DataContract, DataError
 from steelpipe.data.groups import chemistry_group_ids, group_ids, identical_input_ids
@@ -44,7 +45,23 @@ class ExperimentConfig(BaseModel):
     purpose: str
     scheme: Literal["grouped", "random"]
     models: tuple[str, ...] = Field(min_length=1)
-    features: FeatureSpec
+    features: tuple[FeatureSpec, ...] = Field(min_length=1)
+
+    @field_validator("features", mode="before")
+    @classmethod
+    def _accept_one(cls, value: object) -> object:
+        return [value] if isinstance(value, dict) else value
+
+    def runs(self) -> list[tuple[str, str, FeatureSpec]]:
+        """Label, model and features of every run; labels name the features if they vary."""
+        runs = []
+        for spec in self.features:
+            for name in self.models:
+                if name == "grade_mean" and not spec.use_grade:
+                    continue
+                label = f"{name} {spec.label}" if len(self.features) > 1 else name
+                runs.append((label, name, spec))
+        return runs
 
 
 def load_config(path: Path) -> ExperimentConfig:
@@ -52,12 +69,13 @@ def load_config(path: Path) -> ExperimentConfig:
 
 
 def _fit_split(
-    split: Split, config: ExperimentConfig, features: pd.DataFrame, targets: pd.DataFrame
+    split: Split, config: ExperimentConfig, inputs: dict, targets: pd.DataFrame
 ) -> pd.DataFrame:
     parts = []
     for target in TARGETS:
-        for name in config.models:
-            model = make_model(name, config.features, seed=split.repeat)
+        for label, name, spec in config.runs():
+            features = inputs[spec]
+            model = make_model(name, spec, seed=split.repeat)
             model.fit(features.iloc[split.train], targets[target].iloc[split.train])
             parts.append(
                 pd.DataFrame(
@@ -66,7 +84,7 @@ def _fit_split(
                         "fold": split.fold,
                         "position": split.test,
                         "target": target,
-                        "model": name,
+                        "model": label,
                         "prediction": model.predict(features.iloc[split.test]),
                     }
                 )
@@ -78,9 +96,10 @@ def predict_splits(
     config: ExperimentConfig, frame: pd.DataFrame, manifest: dict, n_jobs: int = -1
 ) -> pd.DataFrame:
     """Out-of-sample predictions, one line per split, test record, target and model."""
-    features, targets = build_features(frame, config.features), frame[list(TARGETS)]
+    inputs = {spec: build_features(frame, spec) for spec in config.features}
+    targets = frame[list(TARGETS)]
     parts = Parallel(n_jobs=n_jobs)(
-        delayed(_fit_split)(split, config, features, targets)
+        delayed(_fit_split)(split, config, inputs, targets)
         for split in iter_splits(manifest, config.scheme)
     )
     return pd.concat(parts, ignore_index=True)
@@ -221,18 +240,30 @@ def run_experiment(
     manifest: dict,
     output: Path = EXPERIMENTS_DIR,
 ) -> dict:
-    """Run, then store config, provenance, row-level predictions and the aggregate summary."""
+    """Run the experiment once and store its record."""
+
+    def work() -> tuple[pd.DataFrame, dict]:
+        predictions = predict_splits(config, dataset.frame, manifest)
+        if config.scheme == "grouped":
+            return predictions, {"summary": summarise_grouped(predictions, dataset.frame, contract)}
+        return predictions, {"summary": summarise_random(predictions, dataset.frame)}
+
+    return record_run(config, dataset, work, output)
+
+
+def record_run(
+    config: BaseModel,
+    dataset: Dataset,
+    work: Callable[[], tuple[pd.DataFrame, dict]],
+    output: Path = EXPERIMENTS_DIR,
+) -> dict:
+    """Do the work, then store config, provenance, row-level predictions and results."""
     folder = output / config.name
     if folder.exists():  # a finished experiment is never replaced
         raise FileExistsError(f"experiment {config.name} already exists")
     started, clock = datetime.now(UTC), time.perf_counter()
     commit, dirty = _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain"))
-    predictions = predict_splits(config, dataset.frame, manifest)
-    summary = (
-        summarise_grouped(predictions, dataset.frame, contract)
-        if config.scheme == "grouped"
-        else summarise_random(predictions, dataset.frame)
-    )
+    predictions, results = work()
     record = {
         "config": config.model_dump(mode="json"),
         "started_utc": started.isoformat(timespec="seconds"),
@@ -242,7 +273,7 @@ def run_experiment(
         "data_sha256": dataset.sha256,
         "splits_sha256": SPLITS_SHA256,
         "versions": runtime_versions(),
-        "summary": summary,
+        **results,
     }
     folder.mkdir(parents=True)
     predictions.to_parquet(folder / "predictions.parquet", index=False)

@@ -17,6 +17,7 @@ from steelpipe.evaluation.experiment import (
     summarise_grouped,
 )
 from steelpipe.evaluation.splits import build_manifest, iter_splits
+from steelpipe.features.build import FeatureSpec
 from steelpipe.models.registry import MODELS
 
 
@@ -76,7 +77,19 @@ def test_committed_configs_are_valid_and_use_known_models():
     paths = sorted((PROJECT_ROOT / "configs/experiment").glob("*.toml"))
     assert paths
     for path in paths:
-        assert set(load_config(path).models) <= set(MODELS)
+        if path.name != "nested_tuning.toml":
+            assert set(load_config(path).models) <= set(MODELS)
+
+
+def test_feature_variants_are_labelled_and_grade_mean_needs_the_grade():
+    varied = config(models=("grade_mean", "ridge")).model_copy(
+        update={"features": (FeatureSpec(), FeatureSpec(use_grade=False))}
+    )
+    assert [label for label, _, _ in varied.runs()] == [
+        "grade_mean ceq=company grade=yes",
+        "ridge ceq=company grade=yes",
+        "ridge ceq=company grade=no",
+    ]
 
 
 def test_summary_names_the_best_model_and_scores_each_grade(make_dataset, contract):
