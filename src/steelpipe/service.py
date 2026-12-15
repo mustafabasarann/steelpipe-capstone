@@ -170,7 +170,7 @@ class PredictionService:
         else:
             ratio = self._bundle.profile.unusual_ratio(inputs.grade, ys.value / uts.value)
             if ratio:
-                warnings.append(f"Tahmin edilen Akma/Çekme oranı bu kalitede alışılmadık: {ratio}")
+                warnings.append(f"Tahmin edilen Akma/Çekme oranı alışılmadık: {ratio}")
         return Prediction(uts, ys, tuple(warnings))
 
     def explain(self, inputs: PipeInputs) -> dict[str, Explanation]:

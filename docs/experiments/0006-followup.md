@@ -42,12 +42,21 @@ dışarıda bırakılarak ölçülür.
 | Ceq | 23.5 (19.0–27.6) | Mn | 19.0 (18.9–19.2) |
 | Sç.Def | 10.1 (9.5–10.7) | C | 15.6 (15.6–15.7) |
 | Mn | 8.4 (4.8–11.7) | Sç.Def | 12.3 (12.2–12.5) |
-| Kalite adı | 1.2 (0.7–1.8) | Kalite adı | 10.4 (10.4–10.4) |
-| Fırın hızı | 1.6 (1.1–3.1) | Fırın hızı | 1.8 (1.3–2.3) |
-| Fırın sıcaklığı | 1.1 (0.9–1.2) | Fırın sıcaklığı | 1.0 (0.9–1.1) |
+| Si | 1.7 (1.2–2.5) | Kalite adı | 10.4 (10.4–10.4) |
+| Fırın hızı | 1.6 (1.1–3.1) | Çekme makinesi | 4.4 (4.2–4.5) |
+| Kalite adı | 1.2 (0.7–1.8) | Tav fırını | 1.9 (1.6–2.2) |
+| Cu | 1.2 (1.0–1.3) | Fırın hızı | 1.8 (1.3–2.3) |
+| Fırın sıcaklığı | 1.1 (0.9–1.2) | Si | 1.6 (1.4–1.8) |
+| Cr | 1.1 (0.9–1.2) | Ni | 1.1 (0.8–1.3) |
+| Çekme makinesi | 0.9 (0.8–1.1) | Fırın sıcaklığı | 1.0 (0.9–1.1) |
+| V | 0.8 (0.7–1.1) | Cu | 0.9 (0.8–1.0) |
+| Tav fırını | 0.8 (0.7–1.0) | Cr | 0.8 (0.7–0.9) |
+| Ni | 0.8 (0.7–0.9) | V | 0.6 (0.4–0.8) |
+| Mo | 0.7 (0.7–0.8) | Mo | 0.4 (0.3–0.4) |
 
 C, Mn ve Ceq birlikte değişir; aralarındaki paylaşım modele göre kayar. Tek tek element etkisi olarak yorumlanmamalı.
 Arayüz bu yüzden kimyayı tek toplam olarak gösterir. Bunlar ilişkidir, neden-sonuç değildir.
+Cu, V ve Mo gibi elementlerde görülen beklenmedik işaretler en çok 1 MPa düzeyindedir; fizik olarak yorumlanmamalı.
 
 **Görülmemiş döküm (41 grup, ayarlanmamış modeller, MAE [%95])**
 

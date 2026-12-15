@@ -258,6 +258,7 @@ def _method(page: FPDF, grade: str, info: dict) -> None:
         page,
         f"Tüm kalitelerde, yeni siparişleri taklit eden testte {'; '.join(parts)}. "
         f"Beklenen aralık, bu testteki tahminlerin %90'ını kapsar. "
-        f"Model {info['records']} kayıtla eğitildi (veri {info['data_sha256'][:8]}, deney {info['experiment']}).",
+        f"Model {info['records']} kayıtla eğitildi "
+        f"(veri {info['data_sha256'][:8]}, deney {info['experiment']}).",
         8,
     )

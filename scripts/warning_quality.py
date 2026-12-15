@@ -28,7 +28,7 @@ KG_PER_MM2 = 9.80665
 
 
 class WarningQuality(BaseModel):
-    name: str = "0008-warning-quality"
+    name: str = "0008-warning-quality-b"
     purpose: str = "False alarms and detection of corrupted records with the revised rules"
     nested: str = "0005-nested-tuning"
 

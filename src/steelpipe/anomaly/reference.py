@@ -41,8 +41,8 @@ CHECKS = {
     "chemistry_outside_grade": Check("warning", "Bu kalitede gözlenen aralığın dışında."),
     "chemistry_like_other_grade": Check("warning", "Kimya başka bir kaliteye daha çok benziyor."),
     "process_outside_grade": Check("warning", "Bu kalitede gözlenen aralığın dışında."),
-    "strength_outside_grade": Check("warning", "Ölçüm bu kalitede gözlenen aralığın dışında."),
-    "ratio_outside_grade": Check("warning", "Akma/Çekme oranı bu kalitede alışılmadık."),
+    "strength_outside_grade": Check("warning", "Ölçüm, gözlenen aralığın dışında."),
+    "ratio_outside_grade": Check("warning", "Akma/Çekme oranı alışılmadık."),
     "machine_new_for_grade": Check("warning", "Bu kalite bu makinede hiç kaydedilmemiş."),
     "unseen_combination": Check(
         "warning", "Bu kalitede benzer kayıt bulunamadı, tahmin dayanaksız olabilir."
@@ -130,15 +130,19 @@ class ReferenceProfile:
         return self._outside_strength(grade, "ratio", ratio)
 
     def _outside_strength(self, grade: str, name: str, value: float) -> str | None:
-        if self.records_.get(grade, 0) < MIN_GRADE_RECORDS or pd.isna(value):
+        """A grade with too few records is compared with the range of all records."""
+        if pd.isna(value):
             return None
-        low, high = self.strength_low_.loc[grade, name], self.strength_high_.loc[grade, name]
+        own = self.records_.get(grade, 0) >= MIN_GRADE_RECORDS
+        low = self.strength_low_.loc[grade, name] if own else self.strength_low_[name].min()
+        high = self.strength_high_.loc[grade, name] if own else self.strength_high_[name].max()
         slack = RANGE_TOLERANCE * self.strength_spread_[name]
         if low - slack <= value <= high + slack:
             return None
         digits = 2 if name == "ratio" else 0
         shown, low, high = (_number(round(float(v), digits)) for v in (value, low, high))
-        return f"{shown}; gözlenen aralık {low}–{high}."
+        scope = "gözlenen aralık" if own else "tüm kayıtlarda gözlenen aralık"
+        return f"{shown}; {scope} {low}–{high}."
 
     def check(self, frame: pd.DataFrame) -> list[Finding]:
         """Warnings for records with the canonical columns; `order_id` is optional."""

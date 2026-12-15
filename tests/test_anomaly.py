@@ -81,6 +81,13 @@ def test_measured_strength_is_compared_with_the_grade(profile, reference, uts, y
     assert codes(profile, typical(reference, uts=uts, ys=ys)) == expected
 
 
+def test_rare_and_unknown_grades_are_compared_with_all_records(profile, reference):
+    for grade in ("RARE", "X99"):
+        record = typical(reference, grade="RARE").assign(grade=grade)
+        assert "strength_outside_grade" not in codes(profile, record.assign(uts=700, ys=630))
+        assert "strength_outside_grade" in codes(profile, record.assign(uts=71, ys=64))
+
+
 def test_distance_only_counts_records_of_the_same_grade(profile, reference):
     own = typical(reference, grade="1010")
     disguised = own.assign(grade="S355 J2")  # identical to records of the other grade

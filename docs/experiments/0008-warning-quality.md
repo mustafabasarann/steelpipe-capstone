@@ -15,3 +15,7 @@ kayıtların kaçını yakalıyor, uyarı alan girdilerde model hatası büyük 
 1. Bozulmamış kayıtların %10–20'si uyarı alır.
 2. (a), (b), (c), (d) ana kalitelerde %99'dan çok yakalanır. (e) %70'ten çok yakalanır.
 3. Uyarı alan girdilerde model hatası daha büyüktür.
+
+## Sonuç
+**Koşu a:** commit `2963995`, 51 sn. **Koşu b:** az kayıtlı kalitelerde dayanım ve oran için tüm kayıtların aralığına bakan
+düzeltmeden sonra. Koşu b'nin kuralı, koşu a'nın sonucu görülerek değiştirildi.
