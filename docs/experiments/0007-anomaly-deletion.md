@@ -32,7 +32,7 @@ birleşimlerinde de hiçbir oran iyileştirmedi.
 **Aynı kural test kayıtlarına da uygulanırsa** Çekme MAE'si %10 silmede 14.02'den 12.93'e "iner". Bu bir iyileşme değildir;
 zor kayıtlar sınavdan çıkarılmıştır. Toplantılarda anlatılan iyileşmenin nedeni bu olabilir (INFERRED, eski kod yok).
 
-**Uyarı–hata ilişkisi.** Yeni siparişten gelseydi uyarı alacak kayıtlar %17. Seçilen modelin ortalama hatası:
+**Uyarı–hata ilişkisi (eski uyarı kuralları; güncel sonuç deney 0008).** Yeni siparişten gelseydi uyarı alacak kayıtlar %17. Seçilen modelin ortalama hatası:
 
 | | Uyarı var | Uyarı yok |
 |---|---|---|

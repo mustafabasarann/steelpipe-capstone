@@ -12,5 +12,5 @@ sınırlamalar. Satır düzeyinde tahminler `artifacts/` altında kalır. Başar
 | [0005](0005-nested-tuning.md) | Tamamlandı, VERIFIED |
 | [0006](0006-followup.md) | Tamamlandı, VERIFIED |
 | [0007](0007-anomaly-deletion.md) | Tamamlandı, VERIFIED |
-| [0008](0008-warning-quality.md) | Çalışıyor |
+| [0008](0008-warning-quality.md) | Tamamlandı, VERIFIED |
 | [historical_100_runs](historical_100_runs.md) | Arşiv, 0003 ile yeniden üretildi |
