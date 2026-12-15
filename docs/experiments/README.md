@@ -6,4 +6,5 @@ sınırlamalar. Satır düzeyinde tahminler `artifacts/` altında kalır. Başar
 
 | Kayıt | Durum |
 |---|---|
+| [0001](0001-data-quality-and-splits.md) | Tamamlandı, VERIFIED |
 | [historical_100_runs](historical_100_runs.md) | Arşiv, özetleri doğrulandı, eğitimi tekrarlanmadı |

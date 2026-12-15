@@ -11,11 +11,11 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] İlk commit
 
 ## Phase 2: Veri katmanı (18 Aralık)
-- [ ] `data/`: sözleşme, hash ile okuma, bayraklar, gruplar
-- [ ] `evaluation/splits.py` ve bölünme listesi
-- [ ] Toplu veri kalite raporu
-- [ ] Kabul: 833 satır, 142 sipariş, 130 grup; hiçbir grup iki kata düşmez
-- [ ] Protokolü dondur (karar 0001)
+- [x] `data/`: sözleşme, hash ile okuma, bayraklar, gruplar
+- [x] `evaluation/splits.py` ve bölünme listesi
+- [x] Toplu veri kalite raporu
+- [x] Kabul: 833 satır, 142 sipariş, 130 grup; hiçbir grup iki kata düşmez
+- [x] Protokolü dondur (karar 0001)
 
 ## Phase 3: Referans modeller ve dar sürüm (20 Aralık)
 - [ ] Metrikler, gürültü tabanı
@@ -27,11 +27,13 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [ ] İç içe Optuna ayarı, MLP
 - [ ] Ceq ve kalite adı karşılaştırması
 - [ ] Conformal aralık, SHAP
+- [ ] Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test
 - [ ] İsteğe bağlı: CNN-LSTM, kümeleme
 - [ ] **Kullanıcı onayı:** final modeller
 
 ## Phase 5: Anomali (27 Aralık)
 - [ ] Fizik ve aralık kuralları, kalite–kimya tutarlılığı, Isolation Forest, düşük destek uyarısı
+- [ ] Yeni dosyalarda yazım farkı olan kalite adları ve yer tutucu sipariş no ("-") uyarısı
 - [ ] Silme etkisi deneyi (yalnız eğitim katı)
 
 ## Phase 6: Ters arama (29 Aralık)

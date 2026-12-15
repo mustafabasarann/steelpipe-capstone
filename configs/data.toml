@@ -1,0 +1,31 @@
+# Contract of the pinned company workbook. No company rows here, only structure.
+# The file location is private: put it in configs/data.local.toml (git-ignored) as
+#   workbook = 'C:\path\to\1505_Raporu.xlsx'
+
+sha256 = "1e1bfddd7515f1be6546ebde0205d17935c374f4f9c71f76833081f39d5ae6ae"
+header_row = 2
+expected_rows = 833
+
+# name = canonical column used in code, source = exact workbook header, in workbook order.
+# role: id | group | numeric | categorical | target | unused
+columns = [
+    { name = "order_id", source = "Sipariş", role = "group" },
+    { name = "stock_id", source = "Stok no", role = "id" },
+    { name = "grade", source = "Sac kalite", role = "categorical" },
+    { name = "c", source = "C", role = "numeric" },
+    { name = "mn", source = "Mn", role = "numeric" },
+    { name = "si", source = "Si", role = "numeric" },
+    { name = "cr", source = "Cr", role = "numeric" },
+    { name = "mo", source = "Mo", role = "numeric" },
+    { name = "v", source = "V", role = "numeric" },
+    { name = "ni", source = "Ni", role = "numeric" },
+    { name = "cu", source = "Cu", role = "numeric" },
+    { name = "deformation", source = "Sç.Def", role = "numeric" },
+    { name = "furnace", source = "Tav Fırını", role = "categorical" },
+    { name = "furnace_temp", source = "Fırın Sıc.", role = "numeric" },
+    { name = "furnace_speed", source = "Fırın Hız", role = "numeric" },
+    { name = "draw_machine", source = "Soğuk Çek. Mak.", role = "categorical" },
+    { name = "straightener", source = "Doğrultma Mak.", role = "unused" },
+    { name = "uts", source = "Çekme (Mpa)", role = "target" },
+    { name = "ys", source = "Akma (Mpa)", role = "target" },
+]

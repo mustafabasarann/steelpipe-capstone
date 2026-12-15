@@ -4,7 +4,7 @@ Her karar kısa tutulur: durum, karar, neden, sonuç. Kabul edilmiş karar silin
 
 | No | Karar | Durum |
 |---|---|---|
-| [0001](0001-grouped-evaluation.md) | Ana ölçüt gruplu çapraz doğrulama | Kabul, protokol Phase 2 sonunda dondurulacak |
+| [0001](0001-grouped-evaluation.md) | Ana ölçüt gruplu çapraz doğrulama | Kabul, donduruldu |
 | [0002](0002-data-access-and-privacy.md) | Veri yerinde okunur, yalnız toplu çıktı | Kabul |
 | [0003](0003-carbon-equivalent.md) | Ceq üç seçenekle karşılaştırılır | Kabul |
 | [0004](0004-llm-boundary.md) | LLM yalnız açıklar | Kabul |
