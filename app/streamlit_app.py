@@ -28,7 +28,8 @@ def service():
 
 
 def number(value: float, digits: int = 1) -> str:
-    return f"{value:.{digits}f}".replace(".", ",")
+    text = f"{value:.{digits}f}"
+    return (text.lstrip("-") if float(text) == 0 else text).replace(".", ",")
 
 
 def show_estimate(title: str, estimate: Estimate) -> None:
@@ -56,12 +57,12 @@ def bars(values: dict[str, float], signed: bool) -> go.Figure:
             hovertemplate="%{y}: %{x:.1f} MPa<extra></extra>",
         )
     )
-    left = -1.25 * largest if signed else 0
+    left = -1.4 * largest if signed else 0
     figure.update_layout(
         height=40 + 26 * len(ordered),
         margin={"l": 0, "r": 0, "t": 0, "b": 30},
         bargap=0.35,
-        xaxis={"title": "MPa", "range": [left, 1.25 * largest], "zerolinecolor": GREY},
+        xaxis={"title": "MPa", "range": [left, 1.4 * largest], "zerolinecolor": GREY},
         separators=",.",
     )
     return figure
@@ -71,7 +72,7 @@ def chemistry_fields(prefix: str, typical: PipeInputs) -> dict:
     values, columns = {}, st.columns(4)
     for position, name in enumerate(ELEMENTS):
         values[name] = columns[position % 4].number_input(
-            LABELS[name], 0.0, 100.0, getattr(typical, name), 0.001, "%.4f", key=f"{prefix}-{name}"
+            LABELS[name], 0.0, 100.0, getattr(typical, name), 0.001, "%g", key=f"{prefix}-{name}"
         )
     return values
 
@@ -409,6 +410,10 @@ def trust_screen(predictor) -> None:
             )
         with right:
             st.markdown("**Girdilerin ortalama etkisi (SHAP, MPa)**")
+            st.caption(
+                "Ceq elementlerden hesaplanır ve elementler birlikte değişir. "
+                "Tek tek element etkileri bu yüzden kesin ayrılamaz."
+            )
             largest = dict(list(info["importance"][name].items())[:10])
             st.plotly_chart(
                 bars(largest, signed=False), config={"displayModeBar": False}, key=f"imp-{name}"

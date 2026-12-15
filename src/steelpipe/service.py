@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -25,7 +26,7 @@ from steelpipe.recipe.search import SETTING, Target, rank
 
 LABELS = {
     "c": "C", "mn": "Mn", "si": "Si", "cr": "Cr", "mo": "Mo", "v": "V", "ni": "Ni", "cu": "Cu",
-    "ceq": "Ceq", "deformation": "Sç.Def",
+    "ceq": "Ceq", "chemistry": "Kimyasal bileşim", "deformation": "Sç.Def",
     "furnace_temp": "Fırın sıcaklığı", "furnace_speed": "Fırın hızı",
     "furnace": "Tav fırını", "draw_machine": "Soğuk çekme makinesi", "grade": "Sac kalite",
 }  # fmt: skip
@@ -159,14 +160,21 @@ class PredictionService:
         return Prediction(uts, ys, tuple(warnings))
 
     def explain(self, inputs: PipeInputs) -> dict[str, Explanation]:
-        """What moved each estimate away from the average; associations, not causes."""
+        """What moved each estimate away from the average; associations, not causes.
+
+        Elements and the carbon equivalent computed from them are reported as one sum. They
+        change together in the records, so the model can shift effects between them freely.
+        """
         frame, result = pd.DataFrame([inputs.model_dump()]), {}
         for target, model in self._bundle.models.items():
             spec = self._bundle.features[target]
             table, base = contributions(
                 model, build_features(self._bundle.inputs, spec), build_features(frame, spec)
             )
-            result[target] = Explanation(base, table.iloc[0].to_dict())
+            values = table.iloc[0]
+            chemical = values.index.isin([*ELEMENTS, "ceq"])
+            grouped = {"chemistry": float(values[chemical].sum()), **values[~chemical].to_dict()}
+            result[target] = Explanation(base, grouped)
         return result
 
     def compare(self, first: PipeInputs, second: PipeInputs) -> Comparison:
@@ -299,4 +307,6 @@ class PredictionService:
 
 
 def load_service(folder: Path | None = None) -> PredictionService:
-    return PredictionService(bundles.load_bundle(folder or bundles.BUNDLE_DIR))
+    """Load the current model, or the folder named in STEELPIPE_BUNDLE (demo data)."""
+    chosen = folder or os.environ.get("STEELPIPE_BUNDLE") or bundles.BUNDLE_DIR
+    return PredictionService(bundles.load_bundle(Path(chosen)))
