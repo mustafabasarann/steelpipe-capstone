@@ -295,3 +295,17 @@ def test_saved_recipe_is_compared_with_the_next_one(folder, monkeypatch):
     assert not app.exception
     assert any("Saklanan reçeteye göre fark" in item.value for item in app.subheader)
     assert any("güvenilir bir fark sayılmaz" in item.value for item in app.markdown)
+
+
+def test_uploaded_file_is_shown_with_its_findings(folder, monkeypatch, make_workbook):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    records = graded_records()[:3]
+    records[0]["ys"] = records[0]["uts"] + 1
+    app = open_screen("Dosya kontrolü")
+    mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    app.file_uploader[0].upload("yeni.xlsx", make_workbook(records), mime).run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric] == ["3", "1", "0"]
+    assert app.dataframe[0].value["Excel satırı"].tolist() == [3]
+    app.file_uploader[0].upload("bozuk.xlsx", b"not a workbook", mime).run()
+    assert "Dosya okunamadı" in app.error[0].value
