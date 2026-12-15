@@ -19,7 +19,6 @@ from steelpipe.data.loader import Dataset
 from steelpipe.environment import runtime_versions
 from steelpipe.evaluation.experiment import (
     EXPERIMENTS_DIR,
-    GRADE_MIN_RECORDS,
     TARGETS,
     ExperimentConfig,
     load_predictions,
@@ -27,10 +26,10 @@ from steelpipe.evaluation.experiment import (
 )
 from steelpipe.evaluation.tuning import SELECTED, Choice, choice_from_dict
 from steelpipe.features.build import CATEGORICAL, NUMERIC, FeatureSpec, build_features
+from steelpipe.models.intervals import ERROR_LEVEL, error_margins
 
 MODEL_CONFIG = PROJECT_ROOT / "configs" / "model.toml"
 BUNDLE_DIR = PROJECT_ROOT / "artifacts" / "models" / "current"
-ERROR_LEVEL = 0.9
 # A pickled model is only reliable with the library versions that created it.
 PINNED_LIBRARIES = ("python", "numpy", "pandas", "scikit-learn", "xgboost", "lightgbm")
 
@@ -75,31 +74,6 @@ def observed_support(frame: pd.DataFrame) -> dict:
             },
         }
     return support
-
-
-def error_margins(predictions: pd.DataFrame, frame: pd.DataFrame, models: dict) -> dict:
-    """Error that 90% of grouped out-of-sample predictions stayed within.
-
-    Main grades get their own margin. All smaller grades share one, because the overall margin
-    is too narrow for them (experiment 0002).
-    """
-    margins = {}
-    grades = frame["grade"].value_counts()
-    rare = (frame["grade"].map(grades) < GRADE_MIN_RECORDS).to_numpy()
-    for target, name in models.items():
-        error = np.abs(prediction_matrix(predictions, target, name) - frame[target].to_numpy())
-        margins[target] = {
-            "overall": float(np.quantile(error, ERROR_LEVEL)),
-            "rare": float(np.quantile(error[:, rare] if rare.any() else error, ERROR_LEVEL)),
-            "by_grade": {
-                str(grade): float(
-                    np.quantile(error[:, (frame["grade"] == grade).to_numpy()], ERROR_LEVEL)
-                )
-                for grade, count in grades.items()
-                if count >= GRADE_MIN_RECORDS
-            },
-        }
-    return margins
 
 
 def _choice(target: str, name: str, record: dict) -> Choice:
@@ -157,7 +131,13 @@ def train_bundle(
             for target, name in config.models.items()
         },
         "error_level": ERROR_LEVEL,
-        "error_margins": error_margins(predictions, frame, config.models),
+        "error_margins": {
+            target: error_margins(
+                np.abs(prediction_matrix(predictions, target, name) - frame[target].to_numpy()),
+                frame["grade"],
+            )
+            for target, name in config.models.items()
+        },
         "support": observed_support(frame),
     }
     (folder / "bundle.json").write_text(

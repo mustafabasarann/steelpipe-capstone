@@ -1,4 +1,5 @@
 import json
+import math
 import time
 from dataclasses import replace
 
@@ -47,12 +48,13 @@ def folder(dataset, contract, tmp_path):
 
 
 def expected_margin(tmp_path, dataset, target, grades):
-    """90% quantile of out-of-sample errors, computed without the project's functions."""
+    """Conformal 90% rank of out-of-sample errors, without the project's functions."""
     found = pd.read_parquet(tmp_path / "probe" / "predictions.parquet")
     found = found[(found["target"] == target) & (found["model"] == MODELS[target])]
     records = dataset.frame.iloc[found["position"]]
     error = np.abs(found["prediction"].to_numpy() - records[target].to_numpy())
-    return float(np.quantile(error[records["grade"].isin(grades).to_numpy()], 0.9))
+    error = sorted(error[records["grade"].isin(grades).to_numpy()])
+    return float(error[math.ceil(0.9 * (len(error) + 1)) - 1])
 
 
 def test_margins_belong_to_the_right_target_and_grade(folder, dataset, tmp_path):
