@@ -28,6 +28,10 @@ FORBIDDEN = re.compile(
 FOREIGN_SCRIPT = re.compile(r"[\u0400-\u04ff\u0600-\u06ff\u3000-\u9fff\uac00-\ud7af]")
 
 
+WARNED = re.compile(r"(\d+) uyarı var")
+CAVEAT = "neden-sonuç kanıtı değildir"
+
+
 def _plain(text: str) -> str:
     """Ignore differences in letter case and in the kind of dash."""
     return text.translate(str.maketrans("−–—", "---")).casefold()
@@ -49,7 +53,10 @@ def accepted(reply: str, source: str, required: dict[str, str]) -> bool:
         facts, text = facts.replace(effect, ""), text.replace(effect, "")
     if Counter(NUMBER.findall(text)) - Counter(NUMBER.findall(facts)):
         return False
-    if "uyarı var" in source and "uyarı" not in reply.casefold():
+    warned = WARNED.search(facts)
+    if warned and not re.search(rf"\b{warned[1]} (?:adet )?uyarı(?!\s*(?:yok|bulunm))", text):
+        return False
+    if CAVEAT in facts and CAVEAT not in text:
         return False
     for word, number in required.items():
         position = _plain(reply).find(_plain(word))

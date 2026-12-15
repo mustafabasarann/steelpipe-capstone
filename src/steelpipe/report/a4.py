@@ -10,7 +10,15 @@ from fpdf import FPDF, FontFace
 
 from steelpipe.data.contract import DataError
 from steelpipe.narrative.template import TARGET_NAMES
-from steelpipe.service import LABELS, Explanation, PipeInputs, Prediction
+from steelpipe.recipe.search import Target
+from steelpipe.service import (
+    LABELS,
+    MISSING_INPUTS,
+    NOT_APPROVED,
+    Explanation,
+    PipeInputs,
+    Prediction,
+)
 
 # Turkish letters need a Unicode font; these are part of Windows and common Linux systems.
 FONTS = (
@@ -23,8 +31,7 @@ FONTS = (
 BLUE, GREY, LIGHT, RED = (31, 78, 121), (95, 95, 95), (228, 234, 241), (156, 42, 26)
 WIDTH = 180
 DISCLAIMER = (
-    "Karar destek çıktısıdır. Gözlenen aralıklar geçmiş kayıtlardan gelir, onaylı üretim sınırı "
-    "değildir. Tahmin, çekme testinin yerine geçmez."
+    f"{NOT_APPROVED} Gözlenen aralıklar geçmiş kayıtlardan gelir, onaylı üretim sınırı değildir."
 )
 
 
@@ -47,6 +54,7 @@ def build_report(
     comment: str,
     info: dict,
     alternatives: pd.DataFrame | None = None,
+    targets: dict[str, Target] | None = None,
     created: date | None = None,
 ) -> bytes:
     fonts = next((pair for pair in FONTS if all(Path(p).is_file() for p in pair)), None)
@@ -60,6 +68,9 @@ def build_report(
     page.set_auto_page_break(True, margin=20)
     page.add_page()
     _header(page, inputs, created or date.today(), info)
+    if targets:
+        wanted = "; ".join(f"{TARGET_NAMES[n]} {targets[n].describe()}" for n in TARGET_NAMES)
+        _text(page, f"İstenen hedef: {wanted}")
     _estimates(page, prediction)
     _recipe(page, inputs)
     _warnings(page, prediction)
@@ -67,8 +78,8 @@ def build_report(
     _heading(page, "Yorum")
     _text(page, comment)
     if alternatives is not None and not alternatives.empty:
-        _alternatives(page, alternatives)
-    _method(page, info)
+        _alternatives(page, alternatives, prediction)
+    _method(page, inputs.grade, info)
     return bytes(page.output())
 
 
@@ -146,7 +157,9 @@ def _recipe(page: FPDF, inputs: PipeInputs) -> None:
 def _warnings(page: FPDF, prediction: Prediction) -> None:
     _heading(page, "Uyarılar")
     if not prediction.warnings:
-        _text(page, "Uyarı yok: girdiler bu kalitenin kayıtlarıyla uyumlu.")
+        _text(
+            page, "Girdilerde belirgin bir sapma bulunmadı. Bu, tahminin doğru olduğunu göstermez."
+        )
         return
     page.set_text_color(*RED)
     for warning in prediction.warnings:
@@ -184,14 +197,18 @@ def _contributions(page: FPDF, explanation: dict[str, Explanation], count: int =
     page.set_xy(15, top + 6 + count * 4.6)
 
 
-def _alternatives(page: FPDF, alternatives: pd.DataFrame) -> None:
+def _alternatives(page: FPDF, alternatives: pd.DataFrame, prediction: Prediction) -> None:
     _heading(page, "Geçmişte kaydedilmiş alternatif proses ayarları")
-    headers = ("Fırın", "Makine", "Sıcaklık", "Hız", "Sç.Def", "Çekme", "Akma", "Kayıt", "Sipariş")
+    headers = ("Fırın", "Makine", "Sıcaklık", "Hız", "Sç.Def", "Çekme", "Akma", "Sipariş", "Durum")
     page.set_font("body", size=8)
     _plain(page)
     heading = FontFace(emphasis="BOLD", color=(0, 0, 0), fill_color=LIGHT)
     with page.table(
-        width=WIDTH, line_height=4.4, text_align="CENTER", headings_style=heading
+        width=WIDTH,
+        col_widths=(20, 24, 16, 12, 14, 14, 14, 14, 34),
+        line_height=4.4,
+        text_align="CENTER",
+        headings_style=heading,
     ) as table:
         table.row(headers)
         for item in alternatives.itertuples():
@@ -204,14 +221,19 @@ def _alternatives(page: FPDF, alternatives: pd.DataFrame) -> None:
                     _number(item.deformation, 3),
                     f"{item.uts:.0f}",
                     f"{item.ys:.0f}",
-                    str(item.records),
                     str(item.orders),
+                    item.status,
                 )
             )
-    _text(page, "Çekme ve Akma, bu kimya için model tahminidir (MPa).", 7.5)
+    _text(
+        page,
+        f"Çekme (±{prediction.uts.margin:.0f}) ve Akma (±{prediction.ys.margin:.0f}) bu kimya "
+        "için model tahminidir, MPa. Sipariş: ayarın kaç siparişte kullanıldığı.",
+        7.5,
+    )
 
 
-def _method(page: FPDF, info: dict) -> None:
+def _method(page: FPDF, grade: str, info: dict) -> None:
     _heading(page, "Tahminin güvenilirliği")
     parts = [
         f"{TARGET_NAMES[name]}: ortalama mutlak hata "
@@ -219,10 +241,23 @@ def _method(page: FPDF, info: dict) -> None:
         f"R² {_number(info['metrics'][name]['r2'], 2)}"
         for name in TARGET_NAMES
     ]
+    own = [
+        info["comparison"][name]["models"][info["evaluated_as"][name]]["mae_by_grade"].get(grade)
+        for name in TARGET_NAMES
+    ]
+    if all(own):
+        errors = " ve ".join(
+            f"{TARGET_NAMES[name]} için {_number(part['mae'], 1)} MPa"
+            for name, part in zip(TARGET_NAMES, own, strict=True)
+        )
+        _text(page, f"{grade} kalitesinde ortalama mutlak hata {errors}.", 8)
+    else:
+        _text(page, f"{grade} kalitesinin kaydı, ayrı bir hata ölçümü için yetersiz.", 8)
+    _text(page, MISSING_INPUTS, 8)
     _text(
         page,
-        f"Yeni siparişleri taklit eden testte {'; '.join(parts)}. Beklenen aralık, bu testteki "
-        f"tahminlerin %90'ını kapsar. Model {info['records']} kayıtla eğitildi "
-        f"(veri {info['data_sha256'][:8]}, deney {info['experiment']}).",
+        f"Tüm kalitelerde, yeni siparişleri taklit eden testte {'; '.join(parts)}. "
+        f"Beklenen aralık, bu testteki tahminlerin %90'ını kapsar. "
+        f"Model {info['records']} kayıtla eğitildi (veri {info['data_sha256'][:8]}, deney {info['experiment']}).",
         8,
     )

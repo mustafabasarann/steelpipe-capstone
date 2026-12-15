@@ -8,8 +8,9 @@ sınırlamalar. Satır düzeyinde tahminler `artifacts/` altında kalır. Başar
 |---|---|
 | [0001](0001-data-quality-and-splits.md) | Tamamlandı, VERIFIED |
 | [0002–0003](0002-reference-models.md) | Tamamlandı, VERIFIED |
-| [0004](0004-feature-ablation.md) | Çalışıyor |
-| [0005](0005-nested-tuning.md) | Çalışıyor |
-| [0006](0006-followup.md) | Çalışıyor |
-| [0007](0007-anomaly-deletion.md) | Çalışıyor |
+| [0004](0004-feature-ablation.md) | Tamamlandı, VERIFIED |
+| [0005](0005-nested-tuning.md) | Tamamlandı, VERIFIED |
+| [0006](0006-followup.md) | Tamamlandı, VERIFIED |
+| [0007](0007-anomaly-deletion.md) | Tamamlandı, VERIFIED |
+| [0008](0008-warning-quality.md) | Çalışıyor |
 | [historical_100_runs](historical_100_runs.md) | Arşiv, 0003 ile yeniden üretildi |

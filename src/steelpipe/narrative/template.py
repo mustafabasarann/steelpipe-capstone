@@ -19,7 +19,9 @@ def describe(
             f"Bu girdiler için {count} uyarı var; tahmin, uyarılar incelenmeden kullanılmamalı."
         )
     else:
-        sentences.append("Girdiler bu kalitede daha önce kaydedilmiş koşullara benziyor.")
+        sentences.append(
+            "Girdilerde belirgin bir sapma bulunmadı; bu, tahminin doğru olduğunu göstermez."
+        )
     sentences.append(
         "Etkiler modelin geçmiş kayıtlardan öğrendiği ilişkilerdir, neden-sonuç kanıtı değildir."
     )

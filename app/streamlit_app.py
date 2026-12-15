@@ -6,9 +6,17 @@ import streamlit as st
 from steelpipe.data.contract import DataError
 from steelpipe.narrative.ollama_client import reword
 from steelpipe.narrative.template import TARGET_NAMES, describe
-from steelpipe.recipe.search import SETTING, Target
+from steelpipe.recipe.search import REACHED, SAFE, SETTING, UNSEEN, Target
 from steelpipe.report.a4 import build_report
-from steelpipe.service import LABELS, Estimate, PipeInputs, empty_workbook, load_service
+from steelpipe.service import (
+    LABELS,
+    MISSING_INPUTS,
+    NOT_APPROVED,
+    Estimate,
+    PipeInputs,
+    empty_workbook,
+    load_service,
+)
 
 ELEMENTS = ("c", "mn", "si", "cr", "mo", "v", "ni", "cu")
 MODEL_NAMES = {
@@ -139,11 +147,12 @@ def predict_screen(predictor) -> None:
         if result.warnings:
             st.write("**Yukarıdaki hata payı bu girdiler için geçerli olmayabilir.**")
         else:
-            st.success(
-                "Girdiler bu kalitede gözlenen aralıklarla uyumlu; "
-                "birlikte değerleri de kayıtlı boruların yakınında."
+            st.info(
+                "Girdilerde belirgin bir sapma bulunmadı. Bu, tahminin doğru olduğunu göstermez."
             )
-        st.caption(NOT_A_LIMIT)
+        if result.ys.high > result.uts.value:
+            st.caption("Aralıklar ayrı ayrı hesaplanır; gerçekte Akma, Çekme'yi aşamaz.")
+        st.caption(f"{MISSING_INPUTS} {NOT_A_LIMIT}")
     show_details(predictor, recipe, result)
 
 
@@ -156,7 +165,7 @@ def show_details(predictor, recipe: PipeInputs, result) -> None:
         st.subheader("Tahmini ne etkiledi?")
         st.caption(
             "Genel ortalamaya göre fark, MPa. Modelin öğrendiği ilişkiyi gösterir, "
-            "neden-sonuç kanıtı değildir."
+            "neden-sonuç kanıtı değildir. Sac kalite çubuğu, kimyanın açıklamadığı farktır."
         )
         for column, (name, title) in zip(st.columns(2), TARGET_NAMES.items(), strict=True):
             largest = sorted(explanation[name].contributions.items(), key=lambda i: -abs(i[1]))[:7]
@@ -193,7 +202,7 @@ def show_details(predictor, recipe: PipeInputs, result) -> None:
 
 def show_comparison(predictor, saved: PipeInputs, recipe: PipeInputs) -> None:
     found = predictor.compare(saved, recipe)
-    st.subheader("Saklanan reçeteye göre fark")
+    st.subheader("Saklanan girdilere göre fark")
     for name, title in TARGET_NAMES.items():
         note = "" if found.clear[name] else " Hata payından küçük, güvenilir bir fark sayılmaz."
         difference = f"{found.difference[name]:+.0f}".replace("-", "−")
@@ -206,9 +215,13 @@ def show_comparison(predictor, saved: PipeInputs, recipe: PipeInputs) -> None:
     )
 
 
-def download_report(predictor, recipe, result, explanation, text, alternatives, key) -> None:
+def download_report(
+    predictor, recipe, result, explanation, text, alternatives, key, targets=None
+) -> None:
     try:
-        content = build_report(recipe, result, explanation, text, predictor.info, alternatives)
+        content = build_report(
+            recipe, result, explanation, text, predictor.info, alternatives, targets
+        )
     except DataError:
         st.caption("PDF için Türkçe karakterli yazı tipi bulunamadı.")
         return
@@ -246,68 +259,71 @@ def search_screen(predictor) -> None:
         return
     recipe = typical.model_copy(update=chemistry)
     try:
-        targets = [Target(*limits[name]) for name in TARGET_NAMES]
-        found = predictor.find_settings(recipe, *targets)
+        targets = {name: Target(*limits[name]) for name in TARGET_NAMES}
+        found = predictor.find_settings(recipe, **targets)
     except ValueError as error:
         st.error(str(error))
         return
-    show_settings(predictor, recipe, found)
+    show_settings(predictor, recipe, found, targets)
 
 
-def show_settings(predictor, recipe: PipeInputs, found) -> None:
-    reached = found[found["room"] >= 0]
-    safe = int((found["room"] >= 1).sum())
-    if reached.empty:
-        st.error(
-            f"Kayıtlı {len(found)} ayarın hiçbirinde tahmin hedefe girmiyor. "
-            "Aşağıda hedefe en yakın ayarlar var."
+def show_settings(predictor, recipe: PipeInputs, found, targets: dict[str, Target]) -> None:
+    if found.empty:
+        st.error("Bu kalitede kayıtlı ayar yok.")
+        return
+    margins = predictor.margins(recipe.grade)
+    for name, title in TARGET_NAMES.items():
+        if targets[name].is_too_narrow(margins[name]):
+            st.warning(
+                f"{title} hedefi çok dar. Hata payı ±{margins[name]:.0f} MPa olduğundan hiçbir "
+                "ayar hedefi hata payıyla birlikte sağlayamaz."
+            )
+    counts = found["status"].value_counts()
+    safe, reached, unseen = (int(counts.get(name, 0)) for name in (SAFE, REACHED, UNSEEN))
+    summary = f"Kayıtlı {len(found)} ayar incelendi. "
+    if safe:
+        st.success(f"{summary}{safe} tanesi hata payıyla birlikte hedefte.")
+    elif reached:
+        st.warning(
+            f"{summary}{reached} tanesinde tahmin hedefte, ama hiçbirinde aralığın tamamı hedefte "
+            "değil. Hedefi kaçırma riski var."
         )
     else:
-        st.success(
-            f"Kayıtlı {len(found)} ayarın {len(reached)} tanesinde tahmin hedefte; "
-            f"{safe} tanesinde %90 aralığın tamamı hedefte."
-        )
-    if found.empty:
-        return
-    if found["unseen"].all():
+        st.error(f"{summary}Hiçbirinde tahmin hedefe girmiyor. En yakınlar aşağıda.")
+    if unseen:
         st.warning(
-            "Bu kimya, kayıtlı boruların hiçbirine yakın değil. Sıralama güvenilir değildir."
+            f"{unseen} ayar için bu kimyaya yakın kayıt yok. Bunlar sona alındı, "
+            "tahminleri dayanaksızdır."
         )
     shown = found.head(15)
-    status = [
-        "Aralık hedefte" if room >= 1 else "Tahmin hedefte" if room >= 0 else "Hedef dışı"
-        for room in shown["room"]
-    ]
-    strengths = ["uts", "ys", "measured_uts", "measured_ys"]
-    table = shown.assign(status=status, **shown[strengths].round())[
-        ["status", *SETTING, "uts", "ys", "measured_uts", "measured_ys", "records", "orders"]
-    ]
-    st.dataframe(
-        table.rename(
-            columns=LABELS
-            | {
-                "status": "Durum", "uts": "Çekme tahmini", "ys": "Akma tahmini",
-                "measured_uts": "Çekme ölçüm ort.", "measured_ys": "Akma ölçüm ort.",
-                "records": "Kayıt", "orders": "Sipariş",
-            }
-        ),
-        hide_index=True,
-    )  # fmt: skip
+    table = shown[["status", *SETTING, "records", "orders"]].copy()
+    for name, title in TARGET_NAMES.items():
+        table[f"{title} dayanımı tahmini"] = [
+            f"{value:.0f} ± {margins[name]:.0f}" for value in shown[name]
+        ]
+        table[f"{title} ölçüm ort."] = shown[f"measured_{name}"].round()
+    names = LABELS | {"status": "Durum", "records": "Kayıt", "orders": "Sipariş"}
+    st.dataframe(table.rename(columns=names), hide_index=True)
     st.caption(
-        f"{NOT_A_LIMIT} Ölçüm ortalaması, o ayardaki geçmiş boruların kendi kimyasıyla elde "
-        "edilmiştir. Fırın sıcaklığının tek başına etkisi bu veriden güvenilir biçimde "
-        "ayırt edilemiyor; sıcaklığı bir ayar kolu gibi kullanmayın."
+        "Önce duruma, sonra ayarın kaç siparişte kullanıldığına göre sıralanır; ilk satır en iyi "
+        "ayar demek değildir. Uzama, doğrusallık ve ölçü toleransı hesaba katılmaz. Sç.Def ve "
+        "makine ürün ölçüsüne bağlı olabilir. Fırın sıcaklığının tek başına etkisi bu veride "
+        "ayırt edilemiyor. Ölçüm ortalaması, geçmiş boruların kendi kimyasıyla elde edilmiştir."
     )
+    st.caption(f"{MISSING_INPUTS} {NOT_A_LIMIT}")
     position = st.selectbox(
-        "Raporlanacak ayar",
+        "İncelenecek ayar",
         range(len(shown)),
         format_func=lambda i: " · ".join(str(shown.iloc[i][name]) for name in SETTING),
     )
     chosen = recipe.model_copy(update=shown.iloc[position][list(SETTING)].to_dict())
     result, explanation = predictor.predict(chosen), predictor.explain(chosen)
-    others = reached.drop(index=shown.index[position], errors="ignore").head(3)
+    for warning in result.warnings:
+        st.warning(warning)
+    others = found[found["status"].isin([SAFE, REACHED])]
+    others = others.drop(index=shown.index[position], errors="ignore").head(3)
     text = describe(chosen, result, explanation)
-    download_report(predictor, chosen, result, explanation, text, others, "search-pdf")
+    download_report(predictor, chosen, result, explanation, text, others, "search-pdf", targets)
 
 
 def data_screen(predictor) -> None:
@@ -336,12 +352,14 @@ def data_screen(predictor) -> None:
     ):
         column.metric(title, int(value))
     st.subheader("Bulgular")
-    with_info = st.toggle("Bilgi notlarını da göster")
+    notes = int((check.findings["Önem"] == "Bilgi").sum())
+    with_info = st.toggle(f"Bilgi notlarını da göster ({notes})")
     findings = check.findings
     if not with_info:
         findings = findings[findings["Önem"] != "Bilgi"]
     if findings.empty:
-        st.success("Hata veya uyarı yok.")
+        hidden = "" if with_info or not notes else f" {notes} bilgi notu gizli."
+        st.info(f"Hata veya uyarı bulunmadı.{hidden}")
     else:
         st.dataframe(findings, hide_index=True)
     st.subheader("Ölçüm ve tahmin")
@@ -409,15 +427,16 @@ def trust_screen(predictor) -> None:
                 hide_index=True,
             )
         with right:
-            st.markdown("**Girdilerin ortalama etkisi (SHAP, MPa)**")
+            st.markdown("**Tahmine ortalama katkı (SHAP, MPa)**")
             st.caption(
-                "Ceq elementlerden hesaplanır ve elementler birlikte değişir. "
-                "Tek tek element etkileri bu yüzden kesin ayrılamaz."
+                "Elementler ve Ceq kayıtlarda birlikte değiştiği için tek toplamdır. "
+                "Katkı, neden-sonuç kanıtı değildir."
             )
             largest = dict(list(info["importance"][name].items())[:10])
             st.plotly_chart(
                 bars(largest, signed=False), config={"displayModeBar": False}, key=f"imp-{name}"
             )
+    st.info(MISSING_INPUTS)
     st.caption(
         f"Deney {info['experiment']}, veri {info['data_sha256'][:8]}. Rastgele bölünmeyle alınan "
         "eski sonuçlar daha iyi görünür, çünkü test kayıtlarının çoğunun siparişi eğitimde de "
@@ -438,7 +457,7 @@ try:
 except DataError as error:
     st.error(f"Model yüklenemedi: {error}")
     st.stop()
-if loaded.info["status"] != "final":
-    st.info("Bu sürüm geçici referans modeli kullanır. Üretim kararı için kullanmayın.")
+provisional = "" if loaded.info["status"] == "final" else "**Geçici model.** "
+st.info(f"{provisional}{NOT_APPROVED}")
 screen = st.sidebar.radio("Ekran", list(SCREENS), key="screen")
 SCREENS[screen](loaded)

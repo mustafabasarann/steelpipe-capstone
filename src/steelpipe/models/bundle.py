@@ -27,7 +27,7 @@ from steelpipe.evaluation.experiment import (
     prediction_matrix,
 )
 from steelpipe.evaluation.tuning import SELECTED, Choice, choice_from_dict
-from steelpipe.explain.shap_report import contributions
+from steelpipe.explain.shap_report import contributions, join_chemistry
 from steelpipe.features.build import CATEGORICAL, NUMERIC, FeatureSpec, build_features
 from steelpipe.models.intervals import ERROR_LEVEL, error_margins, measured_coverage
 from steelpipe.recipe.search import recorded_settings
@@ -178,9 +178,9 @@ def _fold_matrix(predictions: pd.DataFrame, target: str, model: str) -> np.ndarr
 
 
 def _importance(model: Any, features: pd.DataFrame) -> dict[str, float]:
-    """Mean absolute SHAP contribution per input in MPa, over all records."""
+    """Mean absolute SHAP contribution in MPa of the chemistry and every other input."""
     table, _ = contributions(model, features, features)
-    return table.abs().mean().sort_values(ascending=False).to_dict()
+    return join_chemistry(table).abs().mean().sort_values(ascending=False).to_dict()
 
 
 def load_bundle(folder: Path = BUNDLE_DIR) -> Bundle:

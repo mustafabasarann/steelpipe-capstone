@@ -8,6 +8,7 @@ import pytest
 from steelpipe.narrative import ollama_client
 from steelpipe.narrative.ollama_client import accepted, reword
 from steelpipe.narrative.template import describe
+from steelpipe.recipe.search import SAFE, Target
 from steelpipe.report import a4
 from steelpipe.service import Estimate, Explanation, PipeInputs, Prediction
 
@@ -26,6 +27,11 @@ INFO = {
     "records": 833,
     "data_sha256": "ab" * 32,
     "metrics": {"uts": {"mae": 14.0, "r2": 0.91}, "ys": {"mae": 26.3, "r2": 0.72}},
+    "evaluated_as": {"uts": "m", "ys": "m"},
+    "comparison": {
+        "uts": {"models": {"m": {"mae_by_grade": {"6050": {"records": 86, "mae": 22.9}}}}},
+        "ys": {"models": {"m": {"mae_by_grade": {"6050": {"records": 86, "mae": 43.7}}}}},
+    },
 }
 REQUIRED = {"Çekme": "700", "Akma": "600"}
 
@@ -47,6 +53,8 @@ SOURCE = "Çekme tahmini 700 MPa. Akma tahmini 600 MPa. 2 uyarı var."
     ("reply", "valid"),
     [
         ("Çekme 700 MPa, Akma 600 MPa bekleniyor; 2 uyarıya bakın.", True),
+        ("Çekme 700 MPa, Akma 600 MPa, 2 uyarı yok.", False),  # denied warning
+        ("Çekme 700 MPa, Akma 600 MPa, uyarı yok.", False),
         ("Çekme 705 MPa, Akma 600 MPa, uyarı var.", False),  # invented number
         ("Çekme 600 MPa, Akma 700 MPa, uyarı var.", False),  # swapped
         ("Çekme 700 MPa, uyarı var.", False),  # missing result
@@ -76,6 +84,13 @@ def test_effects_must_stay_with_their_input_and_sign(effects, valid):
     source = f"{SOURCE} Etkiler: C (+12 MPa), Mn (−3 MPa)."
     reply = f"Çekme 700 MPa, akma 600 MPa, 2 uyarı var. Etkiler: {effects}."
     assert accepted(reply, source, REQUIRED) is valid
+
+
+def test_the_caveat_about_causes_must_survive():
+    source = f"{SOURCE} Etkiler ilişkidir, neden-sonuç kanıtı değildir."
+    reply = "Çekme 700 MPa, Akma 600 MPa, 2 uyarı var."
+    assert not accepted(reply, source, REQUIRED)
+    assert accepted(f"{reply} Bunlar neden–sonuç kanıtı değildir.", source, REQUIRED)
 
 
 def test_reword_falls_back_when_the_model_is_missing_or_wrong():
@@ -152,18 +167,28 @@ def test_report_fits_one_page_and_keeps_turkish_letters(written):
         {
             "furnace": ["F1"] * 3, "draw_machine": ["M1"] * 3, "furnace_temp": [930.0] * 3,
             "furnace_speed": [40.0] * 3, "deformation": [1.25] * 3, "uts": [701.0] * 3,
-            "ys": [601.0] * 3, "records": [4] * 3, "orders": [2] * 3,
+            "ys": [601.0] * 3, "orders": [2] * 3, "status": [SAFE] * 3,
         }
     )  # fmt: skip
     warned = Prediction(PREDICTION.uts, PREDICTION.ys, ("Şüpheli değer: 0,9.",) * 3)
     comment = describe(INPUTS, warned, EXPLANATION)
+    targets = {"uts": Target(low=690), "ys": Target(580, 620)}
     text, pages = written(
-        INPUTS, warned, EXPLANATION, comment, INFO, alternatives, date(2027, 1, 2)
+        INPUTS, warned, EXPLANATION, comment, INFO, alternatives, targets, date(2027, 1, 2)
     )
     assert pages == 1
     for part in ("02.01.2027", "ÖRNEK-Ğİ", "Fırın Ş", "700 MPa", "550–650", "Şüpheli", "GEÇİCİ"):
         assert part in text
-    assert "onaylı üretim sınırı" in text
+    for part in ("Çekme en az 690 MPa; Akma 580–620 MPa", SAFE, "ayrı bir hata ölçümü için"):
+        assert part in text
+    for part in ("onaylı üretim sınırı", "firma onaylı değildir", "çift çekim bilgisi modelde yok"):
+        assert part in text
+
+
+def test_report_states_the_error_of_the_grade(written):
+    main = INPUTS.model_copy(update={"grade": "6050"})
+    text, _ = written(main, PREDICTION, EXPLANATION, "Yorum.", INFO)
+    assert "6050 kalitesinde ortalama mutlak hata Çekme için 22,9 MPa ve Akma için 43,7" in text
 
 
 def test_long_report_continues_on_a_second_page(written):

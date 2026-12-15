@@ -19,6 +19,8 @@ def reference():
         part["deformation"] = rng.uniform(1.2, 1.4, count)
         part["furnace_temp"] = 880 + 60 * level
         part["furnace_speed"] = 20 + 60 * level + rng.uniform(-2, 2, count)
+        part["uts"] = 700 + rng.uniform(-20, 20, count)
+        part["ys"] = part["uts"] * rng.uniform(0.88, 0.92, count)
         parts.append(part.assign(grade=grade, furnace="F1", draw_machine="M1"))
     frame = pd.concat(parts, ignore_index=True)
     frame.index = [f"r{i}" for i in range(len(frame))]
@@ -63,6 +65,36 @@ def test_a_typical_record_has_no_warning(profile, reference):
 )
 def test_each_anomaly_is_named(profile, reference, change, code):
     assert code in codes(profile, typical(reference, **change))
+
+
+@pytest.mark.parametrize(
+    ("uts", "ys", "expected"),
+    [
+        (700, 630, set()),
+        (71, 64, {"strength_outside_grade"}),  # kg/mm2 instead of MPa; the ratio is normal
+        (700, 690, {"ratio_outside_grade", "strength_outside_grade"}),
+        (715, 608, {"ratio_outside_grade"}),
+        (np.nan, 630, set()),
+    ],
+)
+def test_measured_strength_is_compared_with_the_grade(profile, reference, uts, ys, expected):
+    assert codes(profile, typical(reference, uts=uts, ys=ys)) == expected
+
+
+def test_distance_only_counts_records_of_the_same_grade(profile, reference):
+    own = typical(reference, grade="1010")
+    disguised = own.assign(grade="S355 J2")  # identical to records of the other grade
+    assert profile.distance(own)[0] < 1
+    assert profile.distance(disguised)[0] > 1
+    assert np.isnan(profile.distance(own.assign(grade="X99"))[0])
+
+
+def test_furnace_temperature_has_a_physical_tolerance(profile, reference):
+    top = reference.loc[reference["grade"] == "1010", "furnace_temp"].max()
+    near = typical(reference, grade="1010", furnace_temp=top + 4, furnace_speed=80)
+    far = typical(reference, grade="1010", furnace_temp=top + 9, furnace_speed=80)
+    assert "process_outside_grade" not in codes(profile, near)
+    assert "process_outside_grade" in codes(profile, far)
 
 
 def test_unusual_pair_is_found_although_each_value_is_in_range(profile, reference):

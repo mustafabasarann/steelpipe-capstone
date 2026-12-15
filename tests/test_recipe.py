@@ -8,7 +8,16 @@ from steelpipe.data.groups import group_ids
 from steelpipe.evaluation.experiment import ExperimentConfig, run_experiment
 from steelpipe.evaluation.splits import build_manifest
 from steelpipe.models import bundle as bundles
-from steelpipe.recipe.search import SETTING, Target, rank, recorded_settings
+from steelpipe.recipe.search import (
+    MISSED,
+    REACHED,
+    SAFE,
+    SETTING,
+    UNSEEN,
+    Target,
+    rank,
+    recorded_settings,
+)
 from steelpipe.service import load_service
 
 OPEN = Target()
@@ -25,16 +34,33 @@ def test_room_counts_error_margins_to_the_nearest_limit():
         Target(600, 600)
 
 
-def test_rank_uses_the_weaker_target_and_then_the_number_of_orders():
+def test_rank_goes_by_status_then_orders_and_puts_unseen_settings_last():
     candidates = pd.DataFrame(
-        {"uts": [700, 650, 650], "ys": [500, 600, 600], "orders": [9, 1, 4], "name": list("abc")}
+        {
+            "name": list("abcdef"),
+            "uts": [900, 680, 690, 645, 600, 560],
+            "ys": [800, 630, 640, 600, 560, 570],  # f: yield above tensile
+            "orders": [9, 1, 4, 9, 9, 9],
+            "unseen": [True, False, False, False, False, False],
+        }
     )
     targets = {"uts": Target(low=640), "ys": Target(low=550)}
-    ranked = rank(candidates, targets, {"uts": 10, "ys": 50})
-    assert ranked["name"].tolist() == ["c", "b", "a"]
-    assert ranked["room"].tolist() == [1, 1, -1]
+    ranked = rank(candidates, targets, {"uts": 30, "ys": 50})
+    assert ranked["name"].tolist() == ["c", "b", "d", "e", "f", "a"]
+    assert ranked["status"].tolist() == [SAFE, SAFE, REACHED, MISSED, MISSED, UNSEEN]
     with pytest.raises(ValueError, match="En az bir hedef"):
         rank(candidates, {"uts": OPEN, "ys": OPEN}, {"uts": 10, "ys": 50})
+
+
+def test_target_knows_when_the_margin_cannot_fit():
+    assert Target(600, 650).is_too_narrow(30)
+    assert not Target(600, 660).is_too_narrow(30)
+    assert not Target(low=600).is_too_narrow(30)
+    assert [Target(600, 650).describe(), Target(low=600).describe(), OPEN.describe()] == [
+        "600–650 MPa",
+        "en az 600 MPa",
+        "sınır yok",
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -84,12 +110,14 @@ def test_suggestions_are_recorded_settings_of_the_same_grade(trained):
     assert found["records"].sum() == 80
 
 
-def test_best_setting_moves_with_the_target(trained):
+def test_reached_settings_come_first_and_match_a_direct_prediction(trained):
     service, _ = trained
     inputs = service.typical("MAIN")
-    high = service.find_settings(inputs, Target(low=850), OPEN)
-    low = service.find_settings(inputs, Target(high=800), OPEN)
+    high = service.find_settings(inputs, Target(low=845), OPEN)
     assert high.loc[0, "furnace_speed"] == 40
+    assert high.loc[0, "status"] in (SAFE, REACHED)
+    assert high["status"].iloc[-1] == MISSED
+    low = service.find_settings(inputs, Target(high=795), OPEN)
     assert low.loc[0, "furnace_speed"] == 20
     chosen = inputs.model_copy(update=high.loc[0, list(SETTING)].to_dict())
     assert service.predict(chosen).uts.value == pytest.approx(high.loc[0, "uts"])
@@ -108,7 +136,7 @@ def test_foreign_chemistry_is_marked(trained):
     inputs = service.typical("MAIN")
     assert not service.find_settings(inputs, Target(low=600), OPEN)["unseen"].any()
     foreign = inputs.model_copy(update={"c": 0.9})
-    assert service.find_settings(foreign, Target(low=600), OPEN)["unseen"].all()
+    assert set(service.find_settings(foreign, Target(low=600), OPEN)["status"]) == {UNSEEN}
 
 
 def test_recorded_settings_summarise_measurements(trained):

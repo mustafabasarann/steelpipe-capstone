@@ -216,7 +216,9 @@ def test_app_explains_a_zero_value_and_a_missing_model(folder, monkeypatch, tmp_
     monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
     app = AppTest.from_file(APP, default_timeout=30).run()
     app.button[0].click().run()
-    assert "birlikte değerleri" in app.success[0].value
+    assert any("doğru olduğunu göstermez" in box.value for box in app.info)
+    assert any("çift çekim bilgisi modelde yok" in caption.value for caption in app.caption)
+    assert any("firma onaylı değildir" in box.value for box in app.info)
     app.number_input(key="MAIN-c").set_value(0.0)
     app.button[0].click().run()
     assert "sıfırdan büyük" in app.error[0].value
@@ -235,14 +237,14 @@ def test_new_workbook_is_checked_without_changing_it(folder, make_workbook):
     records[0]["ys"] = records[0]["uts"] + 1
     records[1]["order_id"] = "-"
     records[2]["c"] = "bozuk"
-    records[3]["uts"] = 950
+    records[3] |= {"uts": 71, "ys": 61}  # kg/mm2 typed instead of MPa
     check = service.check_workbook(make_workbook(records))
     assert check.records == 4
     found = {
         (row["Excel satırı"], row["Önem"], row["Alan"]) for _, row in check.findings.iterrows()
     }
     assert {(3, "Hata", "Akma"), (4, "Uyarı", "Sipariş"), (5, "Hata", "C")} <= found
-    assert (6, "Bilgi", "Çekme") in found
+    assert (6, "Uyarı", "Çekme") in found
     assert check.findings["Önem"].iloc[0] == "Hata"
     assert check.estimates["Çekme tahmini"].isna().tolist() == [False, False, True, False]
     assert check.estimates["Çekme tahmini"].iloc[0] == pytest.approx(700, abs=15)
@@ -268,11 +270,15 @@ def test_search_screen_ranks_recorded_settings_or_says_none_fits(folder, monkeyp
     app.number_input(key="search-uts-en az").set_value(600.0)
     app.button[0].click().run()
     assert not app.exception
-    assert "Aralık hedefte" in app.dataframe[0].value["Durum"].tolist()
+    assert "Hata payıyla birlikte hedefte" in app.dataframe[0].value["Durum"].tolist()
     assert any("onaylı üretim sınırı değildir" in caption.value for caption in app.caption)
     app.number_input(key="search-uts-en az").set_value(3000.0)
     app.button[0].click().run()
-    assert "hiçbirinde tahmin hedefe girmiyor" in app.error[0].value
+    assert "Hiçbirinde tahmin hedefe girmiyor" in app.error[0].value
+    app.number_input(key="search-uts-en az").set_value(699.0)
+    app.number_input(key="search-uts-en çok").set_value(701.0)
+    app.button[0].click().run()
+    assert "çok dar" in app.warning[0].value
 
 
 def test_trust_and_data_screens_open(folder, monkeypatch):
@@ -293,7 +299,7 @@ def test_saved_recipe_is_compared_with_the_next_one(folder, monkeypatch):
     app.number_input(key="MAIN-c").set_value(0.11)
     app.button[0].click().run()
     assert not app.exception
-    assert any("Saklanan reçeteye göre fark" in item.value for item in app.subheader)
+    assert any("Saklanan girdilere göre fark" in item.value for item in app.subheader)
     assert any("güvenilir bir fark sayılmaz" in item.value for item in app.markdown)
 
 
@@ -305,7 +311,7 @@ def test_uploaded_file_is_shown_with_its_findings(folder, monkeypatch, make_work
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     app.file_uploader[0].upload("yeni.xlsx", make_workbook(records), mime).run()
     assert not app.exception
-    assert [metric.value for metric in app.metric] == ["3", "1", "0"]
-    assert app.dataframe[0].value["Excel satırı"].tolist() == [3]
+    assert [metric.value for metric in app.metric] == ["3", "1", "1"]
+    assert set(app.dataframe[0].value["Excel satırı"]) == {3}
     app.file_uploader[0].upload("bozuk.xlsx", b"not a workbook", mime).run()
     assert "Dosya okunamadı" in app.error[0].value

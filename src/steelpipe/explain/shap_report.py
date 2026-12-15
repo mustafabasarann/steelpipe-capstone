@@ -9,6 +9,7 @@ from sklearn.base import BaseEstimator
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 
+from steelpipe.data.groups import ELEMENTS
 from steelpipe.features.build import CATEGORICAL
 
 BACKGROUND_RECORDS = 100
@@ -59,6 +60,14 @@ def contributions(
     sources = [_source(column, numeric) for column in columns]
     table = pd.DataFrame(values, columns=columns, index=inputs.index).T.groupby(sources).sum().T
     return table[[name for name in inputs.columns if name in table]], base
+
+
+def join_chemistry(table: pd.DataFrame) -> pd.DataFrame:
+    """Sum the elements and the carbon equivalent: they change together in the records."""
+    chemical = [name for name in table if name in (*ELEMENTS, "ceq")]
+    rest = table.drop(columns=chemical)
+    rest.insert(0, "chemistry", table[chemical].sum(axis=1))
+    return rest
 
 
 def importance_row(table: pd.DataFrame, inputs: pd.DataFrame) -> pd.DataFrame:

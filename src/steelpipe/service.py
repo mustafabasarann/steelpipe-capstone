@@ -12,14 +12,14 @@ import pandas as pd
 from openpyxl import Workbook
 from pydantic import BaseModel, ConfigDict, Field
 
-from steelpipe.anomaly.reference import CHECKS
+from steelpipe.anomaly.reference import CHECKS, MIN_GRADE_RECORDS
 from steelpipe.data import quality
 from steelpipe.data.contract import load_contract
 from steelpipe.data.groups import ELEMENTS
 from steelpipe.data.loader import parse_workbook
 from steelpipe.data.quality import Check, quality_flags
 from steelpipe.evaluation.experiment import GRADE_MIN_RECORDS
-from steelpipe.explain.shap_report import contributions
+from steelpipe.explain.shap_report import contributions, join_chemistry
 from steelpipe.features.build import CATEGORICAL, NUMERIC, build_features
 from steelpipe.models import bundle as bundles
 from steelpipe.recipe.search import SETTING, Target, rank
@@ -98,8 +98,18 @@ class Comparison:
 
 
 SEVERITY = {"error": "Hata", "warning": "Uyarı", "info": "Bilgi"}
-FAR_FROM_ESTIMATE = Check(
-    "info", "Ölçüm, tahmin aralığının dışında. Ölçümü veya kaydı kontrol edin."
+ESTIMATE_CHECKS = {
+    # About 10% of correct measurements miss the 90% interval, so this alone is no warning.
+    "far_from_estimate": Check("info", "Ölçüm, tahmin aralığının dışında."),
+    "very_far_from_estimate": Check("warning", "Ölçüm, tahminden hata payının iki katından uzak."),
+}
+MISSING_INPUTS = (
+    "Çap, et kalınlığı ve çift çekim bilgisi modelde yok. Çift çekilen veya alışılmadık ölçülü "
+    "borularda hata gösterilenden büyük olabilir."
+)
+NOT_APPROVED = (
+    "Karar destek çıktısıdır, firma onaylı değildir. Tek başına üretim veya sevk kararı için "
+    "kullanılmaz; çekme testinin yerine geçmez."
 )
 FILE_LABELS = LABELS | {
     "order_id": "Sipariş", "stock_id": "Stok no", "uts": "Çekme", "ys": "Akma",
@@ -157,6 +167,10 @@ class PredictionService:
         warnings = self._warnings(inputs, frame)
         if ys.value >= uts.value:
             warnings.append("Akma tahmini Çekme tahmininden küçük değil. Bu sonucu kullanmayın.")
+        else:
+            ratio = self._bundle.profile.unusual_ratio(inputs.grade, ys.value / uts.value)
+            if ratio:
+                warnings.append(f"Tahmin edilen Akma/Çekme oranı bu kalitede alışılmadık: {ratio}")
         return Prediction(uts, ys, tuple(warnings))
 
     def explain(self, inputs: PipeInputs) -> dict[str, Explanation]:
@@ -171,10 +185,7 @@ class PredictionService:
             table, base = contributions(
                 model, build_features(self._bundle.inputs, spec), build_features(frame, spec)
             )
-            values = table.iloc[0]
-            chemical = values.index.isin([*ELEMENTS, "ceq"])
-            grouped = {"chemistry": float(values[chemical].sum()), **values[~chemical].to_dict()}
-            result[target] = Explanation(base, grouped)
+            result[target] = Explanation(base, join_chemistry(table).iloc[0].to_dict())
         return result
 
     def compare(self, first: PipeInputs, second: PipeInputs) -> Comparison:
@@ -214,17 +225,18 @@ class PredictionService:
                 values = self._values(target, frame[usable])
                 estimates.loc[usable, target] = values
                 margins = [self._margin(target, grade)[0] for grade in frame["grade"][usable]]
-                far = np.abs(frame[target][usable] - values) > np.array(margins)
+                misses = np.abs(frame[target][usable] - values) / np.array(margins)
                 lines += [
                     (
                         row,
-                        "far_from_estimate",
+                        "very_far_from_estimate" if miss > 2 else "far_from_estimate",
                         target,
                         f"Tahmin {estimates.loc[row, target]:.0f} MPa.",
                     )
-                    for row in frame.index[usable][far]
+                    for row, miss in misses.items()
+                    if miss > 1
                 ]
-        checks = quality.CHECKS | CHECKS | {"far_from_estimate": FAR_FROM_ESTIMATE}
+        checks = quality.CHECKS | CHECKS | ESTIMATE_CHECKS
         findings = pd.DataFrame(
             [
                 {
@@ -260,13 +272,13 @@ class PredictionService:
     def find_settings(self, inputs: PipeInputs, uts: Target, ys: Target) -> pd.DataFrame:
         """Recorded process settings of this grade, ranked for the given chemistry.
 
-        Adds the estimates, `room` (see `Target.room`) and `unseen`: this chemistry together
-        with that setting is not close to any record.
+        Adds the estimates, `room` (see `Target.room`), `unseen` (no record of this grade is
+        close to this chemistry and setting together) and `status`.
         """
         settings = self._bundle.settings
         found = settings[settings["grade"] == inputs.grade].reset_index(drop=True)
         if found.empty:
-            return found.assign(uts=[], ys=[], room=[], unseen=[])
+            return found.assign(uts=[], ys=[], unseen=[], room=[], status=[])
         chemistry = {name: getattr(inputs, name) for name in ELEMENTS}
         frame = found[["grade", *SETTING]].assign(**chemistry)
         found = found.assign(
@@ -274,9 +286,11 @@ class PredictionService:
             ys=self._values("ys", frame),
             unseen=self._bundle.profile.distance(frame) > 1,
         )
-        found = found[found["ys"] < found["uts"]]
-        margins = {name: self._margin(name, inputs.grade)[0] for name in ("uts", "ys")}
-        return rank(found, {"uts": uts, "ys": ys}, margins)
+        return rank(found, {"uts": uts, "ys": ys}, self.margins(inputs.grade))
+
+    def margins(self, grade: str) -> dict[str, float]:
+        """Error margins in MPa that apply to a grade."""
+        return {name: self._margin(name, grade)[0] for name in ("uts", "ys")}
 
     def _values(self, target: str, frame: pd.DataFrame) -> np.ndarray:
         features = build_features(frame, self._bundle.features[target])
@@ -299,6 +313,8 @@ class PredictionService:
                 "Hata payı, az kaydı olan tüm kalitelerin ortak değeridir; "
                 "bu kalitede farklı olabilir."
             )
+        if 0 < records < MIN_GRADE_RECORDS:
+            warnings.append("Bu kalitede aralık kontrolü yapılamadı; kayıt sayısı yetersiz.")
         for finding in self._bundle.profile.check(frame):
             if CHECKS[finding.code].severity == "warning":
                 label = f"{LABELS[finding.column]}: " if finding.column else ""
