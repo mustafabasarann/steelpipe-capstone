@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import httpx
@@ -63,6 +64,7 @@ def test_model_replies_are_checked(reply, valid):
     ("effects", "valid"),
     [
         ("C (+12 MPa), Mn (−3 MPa)", True),
+        ("c (+12 MPa), mn (-3 MPa)", True),  # other dash and letter case
         ("C (−12 MPa), Mn (−3 MPa)", False),  # wrong sign
         ("Mn (+12 MPa), C (−3 MPa)", False),  # effects of other inputs
         ("C +12 MPa", False),  # not repeated whole
@@ -96,6 +98,19 @@ def test_reword_falls_back_when_the_model_is_missing_or_wrong():
         raise httpx.ConnectError("offline")
 
     assert reword(SOURCE, REQUIRED, client(offline)) is None
+
+
+def test_smaller_model_is_used_when_the_first_is_not_installed():
+    asked = []
+
+    def answer(request):
+        asked.append(json.loads(request.content)["model"])
+        if len(asked) == 1:
+            return httpx.Response(404)
+        return httpx.Response(200, json={"message": {"content": SOURCE}})
+
+    assert reword(SOURCE, REQUIRED, httpx.Client(transport=httpx.MockTransport(answer))) == SOURCE
+    assert asked == list(ollama_client.MODELS)
 
 
 def test_recipes_are_only_sent_to_this_computer():

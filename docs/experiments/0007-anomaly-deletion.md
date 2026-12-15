@@ -13,3 +13,31 @@
 1. Eğitimden silmek, bütün test kayıtlarında MAE'yi iyileştirmez (fark 0.5 MPa içinde veya daha kötü).
 2. Test kayıtları da atılırsa skor olduğundan iyi görünür.
 3. Uyarı alan kayıtların hatası, almayanlardan büyüktür.
+
+## Sonuç
+Commit `b32f398`, 33 sn. (Çalışma kopyasında yalnız demo ayarları farklıydı.)
+
+**Bütün test kayıtlarında MAE (MPa). Fark: silinmiş − silinmemiş, %95.**
+
+| Silinen eğitim payı | Çekme, XGBoost | Fark | Akma, Ridge | Fark |
+|---|---|---|---|---|
+| %0 | 14.02 | | 26.26 | |
+| %2 | 14.42 | [−0.01, 1.07] | 26.47 | [0.02, 0.40] |
+| %5 | 14.46 | [−0.09, 1.14] | 26.69 | [0.14, 0.75] |
+| %10 | 14.69 | [−0.07, 1.61] | 26.76 | [0.11, 0.91] |
+
+Silme hiçbir oranda yardım etmedi; Akma'da küçük ama ayırt edilebilir bir zarar var. Çekme–Ridge ve Akma–XGBoost
+birleşimlerinde de hiçbir oran iyileştirmedi.
+
+**Aynı kural test kayıtlarına da uygulanırsa** Çekme MAE'si %10 silmede 14.02'den 12.93'e "iner". Bu bir iyileşme değildir;
+zor kayıtlar sınavdan çıkarılmıştır. Toplantılarda anlatılan iyileşmenin nedeni bu olabilir (INFERRED, eski kod yok).
+
+**Uyarı–hata ilişkisi.** Yeni siparişten gelseydi uyarı alacak kayıtlar %17. Seçilen modelin ortalama hatası:
+
+| | Uyarı var | Uyarı yok |
+|---|---|---|
+| Çekme | 22.2 | 12.7 |
+| Akma | 31.7 | 25.5 |
+
+## Beklentiler
+Üçü de tuttu. Uyarılar bilgi taşıyor; otomatik silme gerekçesiz (karar 0006 geçerli).

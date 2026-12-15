@@ -1,8 +1,8 @@
 # Model served by the application. "reference" is provisional: final models need the user's approval.
 status = "reference"
-experiment = "0002-reference-grouped"
+experiment = "0005-nested-tuning"
 
-# Provisional choice, reasons in docs/decisions/0008-model-selection-rule.md.
+# "selected": the choice of the nested procedure on all records (docs/experiments/0005-nested-tuning.md).
 [models]
-uts = "xgboost"
-ys = "ridge"
+uts = "selected"
+ys = "selected"

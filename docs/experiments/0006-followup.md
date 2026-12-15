@@ -14,3 +14,63 @@
 2. Görülmemiş dökümde hata artar: Çekme MAE'si 14'ten 15–19'a, Akma 26'dan 27–32'ye.
 3. En yeni siparişlerde hata, aynı kayıtların olağan testteki hatasından büyüktür.
 4. Çekme'de en etkili girdiler kimya ve deformasyon; fırın sıcaklığı alt sıralarda.
+
+## Sonuç
+Commit `83ee9d9`, 121 sn. İlk koşu (`b32f398`) bir dosya yolu hatasıyla, sonuç üretmeden durdu; beklentiler değiştirilmedi.
+
+**Kapsama (%90 hedefli, seçim yordamı)**
+
+| Kalite | n | Çekme kapsama | Çekme payı | Akma kapsama | Akma payı |
+|---|---|---|---|---|---|
+| S215G | 296 | %90.2 | ±17 | %89.8 | ±39 |
+| 4238 | 120 | %90.7 | ±35 | %90.2 | ±61 |
+| 6044 | 96 | %90.1 | ±23 | %90.3 | ±31 |
+| S355J2C | 86 | %89.3 | ±40 | %88.1 | ±75 |
+| 6050 | 86 | %90.8 | ±48 | %89.9 | ±86 |
+| 1010 | 65 | %90.3 | ±27 | %90.9 | ±39 |
+| Nadir 19 kalite | 84 | %91.0 | ±48 | %89.8 | ±69 |
+| **Tümü** | 833 | **%90.3** | | **%89.8** | |
+
+Tek bir tekrarda en düşük değer %84.9 (S355J2C, Akma). Pay, uygulamada kullanılan paydır; kapsama ise kaydın kendi katı
+dışarıda bırakılarak ölçülür.
+
+**SHAP, görülmemiş kayıtlarda ortalama mutlak etki (MPa; tekrarların en düşük–en yüksek değeri)**
+
+| Çekme (XGBoost) | | Akma (Ridge) | |
+|---|---|---|---|
+| C | 25.2 (20.9–27.3) | Ceq | 20.3 (20.3–20.4) |
+| Ceq | 23.5 (19.0–27.6) | Mn | 19.0 (18.9–19.2) |
+| Sç.Def | 10.1 (9.5–10.7) | C | 15.6 (15.6–15.7) |
+| Mn | 8.4 (4.8–11.7) | Sç.Def | 12.3 (12.2–12.5) |
+| Kalite adı | 1.2 (0.7–1.8) | Kalite adı | 10.4 (10.4–10.4) |
+| Fırın hızı | 1.6 (1.1–3.1) | Fırın hızı | 1.8 (1.3–2.3) |
+| Fırın sıcaklığı | 1.1 (0.9–1.2) | Fırın sıcaklığı | 1.0 (0.9–1.1) |
+
+C, Mn ve Ceq birlikte değişir; aralarındaki paylaşım modele göre kayar. Tek tek element etkisi olarak yorumlanmamalı.
+Arayüz bu yüzden kimyayı tek toplam olarak gösterir. Bunlar ilişkidir, neden-sonuç değildir.
+
+**Görülmemiş döküm (41 grup, ayarlanmamış modeller, MAE [%95])**
+
+| Model | Çekme | Akma |
+|---|---|---|
+| Kalite ortalaması | 21.9 [14.6, 34.0] | 27.9 [20.3, 39.0] |
+| Ridge | 24.7 [16.1, 30.0] | 27.7 [21.1, 31.2] |
+| XGBoost | 18.9 [16.1, 22.7] | 30.7 [23.8, 34.8] |
+
+**En yeni siparişler (tek bölünme: 562 eğitim, 178 test, 32 sipariş; 93 ilişkili eski kayıt dışarıda)**
+
+| | Çekme MAE | R² | Akma MAE | R² |
+|---|---|---|---|---|
+| Yordamın eski siparişlerde seçtiği | 13.7 (XGBoost) | 0.92 | 23.2 (Ridge) | 0.71 |
+| Aynı kayıtlar, olağan gruplu test | 12.6 | 0.92 | 19.8 | 0.75 |
+| Kalite ortalaması | 13.3 | 0.91 | 21.0 | 0.77 |
+| XGBoost / LightGBM | 13.7 / 13.7 | 0.92 | 18.8 / 18.6 | 0.76 |
+
+Bu 178 kayıtta Akma için Ridge, altı aile içinde en kötüsü. Tek bir test olduğu ve sonuç görüldükten sonra seçim
+değiştirilemeyeceği için aday değişmedi; ama Ridge'in Akma'daki yerinin zayıf olduğunu gösterir ve raporda yazılmalıdır.
+
+## Beklentiler
+1. Tuttu.
+2. Tuttu: Çekme 18.9; Akma 27.7–30.7.
+3. Tuttu: Çekme 13.7'ye karşı 12.6, Akma 23.2'ye karşı 19.8.
+4. Tuttu.
