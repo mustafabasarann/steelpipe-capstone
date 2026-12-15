@@ -1,0 +1,50 @@
+# SteelPipe Capstone
+
+GTÜ CSE 495/496 bitirme projesi (Muhammet Gökhan Özbek, Mustafa Başaran). Soğuk çekilmiş çelik boruların
+Çekme (UTS) ve Akma (YS) dayanımını MPa cinsinden tahmin eden, yerelde çalışan karar destek uygulaması.
+
+## Oturuma başlarken
+1. `docs/00_STATUS.md`: neredeyiz, sıradaki iş.
+2. `docs/TASKS.md`: fazlar, görevler, kabul listesi.
+3. İşe göre: `docs/decisions/` (bağlayıcı kararlar), `docs/knowledge/`, `docs/open_questions.md`.
+
+Faz bitince STATUS ve TASKS'i güncelle, `docs/progress/` altına kısa rapor yaz, yerel commit at.
+
+## Değişmez kurallar
+- **Salt okunur:** `_reference_archive/`, masaüstündeki `Bitirme/` ve `SteelPipe-Capstone/`. Asla değiştirme.
+- **Gizlilik:** Firma satırı, sipariş/stok numarası, toplantı metni; commit'e, log'a, prompt'a veya dış servise girmez.
+  Gerçek veride yalnız toplu çıktı yazdır. Ham satır gerekiyorsa önce kullanıcıya sor. Uzak depoya push yok.
+- **Sonuç uydurma.** Her sayı bir deney kaydına bağlı olmalı. Etiketler: VERIFIED, REPORTED, INFERRED, CONFLICTING,
+  UNKNOWN, PLANNED. Hedefi tutmayan sonuç da olduğu gibi yazılır.
+- **Sızıntı yok.** Sipariş ve Stok no özellik değildir. Her öğrenilen adım yalnız eğitim katında fit edilir.
+  Dış kat, ayar veya model seçiminde kullanılmaz.
+- **Satır silme yok.** Şüpheli kayıt bayraklanır.
+- **Reçete:** Yalnız geçmişte gözlenmiş destek içinde öneri. "Onaylı üretim sınırı" deme.
+- **LLM sayı üretmez.** Yalnız hesaplanmış bilgiyi cümleye döker, şablon yedeği hep çalışır.
+
+## Kullanıcıdan onay gerekenler
+Final model seçimi, eski `data.xlsx` kullanımı, ham satır görme, veri silme, reçete sınırları, dışarıya aktarım,
+dondurulmuş değerlendirme protokolünü değiştirme, PyTorch kurulumu. Gündelik teknik ayrıntı için sorma.
+
+## İletişim
+Kullanıcıyla Türkçe konuş. Kod, adlar ve docstring İngilizce; arayüz ve rapor metni Türkçe.
+Önemli kararda ne, neden, nasıl test edildi açıkla. Teslim edilecek sunumu hazırlama; veri, şekil ve kontrol sağla.
+
+## Komutlar (PowerShell)
+Ortam OneDrive dışında: `C:\Users\muham\.venvs\steelpipe`
+
+```powershell
+$py = "$env:USERPROFILE\.venvs\steelpipe\Scripts\python.exe"
+& $py -m pytest
+& $py -m ruff check .
+& $py -m ruff format --check .
+& $py -m steelpipe env
+```
+
+Yeni makinede kurulum: `python -m venv <yol>`, `pip install -e ".[dev]"`, `git config core.hooksPath .githooks`.
+Birebir sürümler `requirements.lock.txt` içinde.
+
+## Yapı
+`src/steelpipe/` paket, `app/` Streamlit, `configs/` ayarlar, `tests/` yalnız sentetik veri,
+`artifacts/` git dışı çıktılar. Hedef modül haritası: `docs/knowledge/architecture.md`.
+Subagent tanımları `.claude/agents/`. Subagent raporu kanıt sayılmaz; testi ve çıktıyı ana ajan doğrular.

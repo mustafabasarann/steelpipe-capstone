@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks a commit that would add company data. See docs/decisions/0002.
+PY="$HOME/.venvs/steelpipe/Scripts/python.exe"
+[ -x "$PY" ] || PY=python
+exec "$PY" -m pytest -q tests/test_repository_privacy.py

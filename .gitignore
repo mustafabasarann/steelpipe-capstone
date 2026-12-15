@@ -1,0 +1,52 @@
+# --- Confidential: company data, meetings, archive. Never commit. ---
+/_reference_archive/
+/data/
+/artifacts/
+configs/*.local.toml
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.parquet
+*.feather
+*.zip
+*.pdf
+*.docx
+*.pptx
+*.db
+*.sqlite
+
+# --- Models and serialized objects ---
+*.joblib
+*.pkl
+*.pickle
+*.onnx
+*.pt
+*.pth
+
+# --- Secrets ---
+.env
+.env.*
+.streamlit/secrets.toml
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# --- Local tooling and OS ---
+.claude/settings.local.json
+logs/
+*.log
+Thumbs.db
+desktop.ini
+.DS_Store
