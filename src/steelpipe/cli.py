@@ -6,6 +6,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from hashlib import sha256
+from pathlib import Path
 
 import numpy as np
 
@@ -15,6 +16,7 @@ from steelpipe.data.groups import group_ids, identical_input_ids
 from steelpipe.data.loader import load_company
 from steelpipe.data.quality import quality_flags
 from steelpipe.environment import runtime_versions
+from steelpipe.evaluation.experiment import load_config, run_experiment
 from steelpipe.evaluation.splits import (
     SPLITS_PATH,
     build_manifest,
@@ -73,6 +75,31 @@ def _data_splits(args: argparse.Namespace) -> int:
     return 0
 
 
+def _experiment(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    config = load_config(args.config)
+    dataset = load_company(contract)
+    manifest = load_manifest(group_ids(dataset.frame, contract), dataset.sha256)
+    record = run_experiment(config, dataset, contract, manifest)
+    print(f"{config.name}: {record['seconds']} s")
+    for target, result in record["summary"].items():
+        print(f"\n{target}   {'MAE':>16}{'RMSE':>16}{'R2':>16}")
+        for name, values in result["models"].items() if "models" in result else result.items():
+            if "interval_95" in values:
+                cells = [
+                    f"{values[m]:.{d}f} [{values['interval_95'][m][0]:.{d}f},"
+                    f"{values['interval_95'][m][1]:.{d}f}]"
+                    for m, d in (("mae", 1), ("rmse", 1), ("r2", 2))
+                ]
+            else:
+                cells = [
+                    f"{values[m]['mean']:.{d}f} sd {values[m]['sd']:.{d}f}"
+                    for m, d in (("mae", 2), ("rmse", 2), ("r2", 3))
+                ]
+            print(f"{name:<14}" + "".join(f"{cell:>20}" for cell in cells))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="steelpipe")
     parser.add_argument("--version", action="version", version=__version__)
@@ -84,6 +111,9 @@ def build_parser() -> argparse.ArgumentParser:
     splits = commands.add_parser("data-splits", help="verify the stored evaluation splits")
     splits.add_argument("--create", action="store_true", help="write them once, never replace")
     splits.set_defaults(handler=_data_splits)
+    experiment = commands.add_parser("experiment", help="run a declared experiment once")
+    experiment.add_argument("config", type=Path)
+    experiment.set_defaults(handler=_experiment)
     return parser
 
 

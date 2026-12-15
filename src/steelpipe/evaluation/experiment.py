@@ -1,0 +1,194 @@
+"""Run a declared experiment on the frozen splits and keep everything needed to audit it."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import time
+import tomllib
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed
+from pydantic import BaseModel, ConfigDict, Field
+
+from steelpipe.data.contract import PROJECT_ROOT, DataContract
+from steelpipe.data.groups import group_ids, identical_input_ids
+from steelpipe.data.loader import Dataset
+from steelpipe.environment import runtime_versions
+from steelpipe.evaluation.metrics import METRICS, group_bootstrap, interval, pooled_metrics
+from steelpipe.evaluation.noise import noise_floor
+from steelpipe.evaluation.splits import SPLITS_SHA256, Split, iter_splits
+from steelpipe.features.build import FeatureSpec, build_features
+from steelpipe.models.registry import make_model
+
+EXPERIMENTS_DIR = PROJECT_ROOT / "artifacts" / "experiments"
+TARGETS = ("uts", "ys")
+GRADE_MIN_RECORDS = 65  # decision 0001: no claims about smaller grades
+
+
+class ExperimentConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    purpose: str
+    scheme: Literal["grouped", "random"]
+    models: tuple[str, ...] = Field(min_length=1)
+    features: FeatureSpec
+
+
+def load_config(path: Path) -> ExperimentConfig:
+    return ExperimentConfig.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
+
+
+def _fit_split(
+    split: Split, config: ExperimentConfig, features: pd.DataFrame, targets: pd.DataFrame
+) -> pd.DataFrame:
+    parts = []
+    for target in TARGETS:
+        for name in config.models:
+            model = make_model(name, config.features, seed=split.repeat)
+            model.fit(features.iloc[split.train], targets[target].iloc[split.train])
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "repeat": split.repeat,
+                        "fold": split.fold,
+                        "position": split.test,
+                        "target": target,
+                        "model": name,
+                        "prediction": model.predict(features.iloc[split.test]),
+                    }
+                )
+            )
+    return pd.concat(parts, ignore_index=True)
+
+
+def predict_splits(
+    config: ExperimentConfig, frame: pd.DataFrame, manifest: dict, n_jobs: int = -1
+) -> pd.DataFrame:
+    """Out-of-sample predictions, one line per split, test record, target and model."""
+    features, targets = build_features(frame, config.features), frame[list(TARGETS)]
+    parts = Parallel(n_jobs=n_jobs)(
+        delayed(_fit_split)(split, config, features, targets)
+        for split in iter_splits(manifest, config.scheme)
+    )
+    return pd.concat(parts, ignore_index=True)
+
+
+def prediction_matrix(predictions: pd.DataFrame, target: str, model: str) -> np.ndarray:
+    """Predictions of a grouped experiment as repeats x records."""
+    chosen = predictions[(predictions["target"] == target) & (predictions["model"] == model)]
+    # pivot, unlike pivot_table, fails on duplicates instead of averaging them
+    matrix = chosen.pivot(index="repeat", columns="position", values="prediction")  # noqa: PD010
+    if matrix.isna().to_numpy().any():
+        raise ValueError("a grouped experiment must predict every record in every repeat")
+    return matrix.to_numpy()
+
+
+def summarise_grouped(
+    predictions: pd.DataFrame, frame: pd.DataFrame, contract: DataContract
+) -> dict:
+    """Aggregate results: metrics with group-bootstrap intervals, noise, grades, comparisons."""
+    groups = group_ids(frame, contract).to_numpy()
+    inputs = identical_input_ids(frame, contract)
+    grades = frame["grade"].value_counts()
+    models = list(dict.fromkeys(predictions["model"]))
+    summary = {}
+    for target in TARGETS:
+        truth = frame[target].to_numpy()
+        noise = noise_floor(frame[target], inputs)
+        matrices = {name: prediction_matrix(predictions, target, name) for name in models}
+        draws = {name: group_bootstrap(truth, matrices[name], groups) for name in models}
+        best = min(models, key=lambda name: pooled_metrics(truth, matrices[name])["mae"])
+        results = {}
+        for name in models:
+            matrix = matrices[name]
+            error = np.abs(matrix - truth)
+            metrics = pooled_metrics(truth, matrix)
+            results[name] = {
+                **metrics,
+                "interval_95": {metric: interval(draws[name][metric]) for metric in METRICS},
+                "rmse_to_noise": metrics["rmse"] / noise.sd,
+                "within_noise_sd": float((error <= noise.sd).mean()),
+                "mae_minus_best_95": interval(draws[name]["mae"] - draws[best]["mae"]),
+                "mae_by_grade": {
+                    str(grade): {
+                        "records": int(count),
+                        "mae": float(error[:, (frame["grade"] == grade).to_numpy()].mean()),
+                    }
+                    for grade, count in grades.items()
+                    if count >= GRADE_MIN_RECORDS
+                },
+            }
+        summary[target] = {"noise": vars(noise), "best_mae": best, "models": results}
+    return summary
+
+
+def summarise_random(predictions: pd.DataFrame, frame: pd.DataFrame) -> dict:
+    """Mean and spread of per-split metrics, as the archived experiment reported them."""
+    rows = per_split_metrics(predictions, frame)
+    summary: dict = {}
+    for (target, name), part in rows.groupby(["target", "model"], sort=False):
+        summary.setdefault(target, {})[name] = {
+            metric: {"mean": float(part[metric].mean()), "sd": float(part[metric].std())}
+            for metric in METRICS
+        }
+    return summary
+
+
+def per_split_metrics(predictions: pd.DataFrame, frame: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for (repeat, target, name), part in predictions.groupby(
+        ["repeat", "target", "model"], sort=False
+    ):
+        truth = frame[target].to_numpy()[part["position"]]
+        metrics = pooled_metrics(truth, part["prediction"].to_numpy())
+        rows.append({"repeat": repeat, "target": target, "model": name, **metrics})
+    return pd.DataFrame(rows)
+
+
+def _git(*arguments: str) -> str:
+    result = subprocess.run(
+        ["git", *arguments], cwd=PROJECT_ROOT, capture_output=True, text=True, check=False
+    )
+    return result.stdout.strip()
+
+
+def run_experiment(
+    config: ExperimentConfig,
+    dataset: Dataset,
+    contract: DataContract,
+    manifest: dict,
+    output: Path = EXPERIMENTS_DIR,
+) -> dict:
+    """Run, then store config, provenance, row-level predictions and the aggregate summary."""
+    folder = output / config.name
+    if folder.exists():  # a finished experiment is never replaced
+        raise FileExistsError(f"experiment {config.name} already exists")
+    started, clock = datetime.now(UTC), time.perf_counter()
+    commit, dirty = _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain"))
+    predictions = predict_splits(config, dataset.frame, manifest)
+    summary = (
+        summarise_grouped(predictions, dataset.frame, contract)
+        if config.scheme == "grouped"
+        else summarise_random(predictions, dataset.frame)
+    )
+    record = {
+        "config": config.model_dump(mode="json"),
+        "started_utc": started.isoformat(timespec="seconds"),
+        "seconds": round(time.perf_counter() - clock, 1),
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "data_sha256": dataset.sha256,
+        "splits_sha256": SPLITS_SHA256,
+        "versions": runtime_versions(),
+        "summary": summary,
+    }
+    folder.mkdir(parents=True)
+    predictions.to_parquet(folder / "predictions.parquet", index=False)
+    (folder / "result.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
+    return record
