@@ -64,14 +64,14 @@ class ReferenceProfile:
     """What the reference records look like, and checks of new records against it."""
 
     def fit(self, frame: pd.DataFrame, groups: pd.Series) -> ReferenceProfile:
-        self.grades_ = {str(name): part for name, part in frame.groupby("grade")}
-        self.records_ = {name: len(part) for name, part in self.grades_.items()}
+        parts = {str(name): part for name, part in frame.groupby("grade")}
+        self.records_ = {name: len(part) for name, part in parts.items()}
         self.low_ = frame.groupby("grade")[list(NUMERIC)].min()
         self.high_ = frame.groupby("grade")[list(NUMERIC)].max()
         self.centre_ = frame.groupby("grade")[list(ELEMENTS)].median()
         self.machines_ = {
             name: {column: set(part[column].dropna()) for column in MACHINES}
-            for name, part in self.grades_.items()
+            for name, part in parts.items()
         }
         self.medians_ = frame[list(NUMERIC)].median()
         spread = frame[list(NUMERIC)].quantile(0.95) - frame[list(NUMERIC)].quantile(0.05)

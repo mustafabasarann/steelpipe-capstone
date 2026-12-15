@@ -99,7 +99,7 @@ with right:
             st.write("**Yukarıdaki hata payı bu girdiler için geçerli olmayabilir.**")
         else:
             st.success(
-                "Her girdi tek tek bu kalitede gözlenen aralıkta. "
-                "Değerlerin birlikte denenip denenmediği kontrol edilmedi."
+                "Girdiler bu kalitede gözlenen aralıklarda; "
+                "birlikte değerleri de kayıtlı boruların yakınında."
             )
         st.caption("Gözlenen aralıklar geçmiş kayıtlardan gelir, onaylı üretim sınırı değildir.")

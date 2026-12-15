@@ -16,7 +16,7 @@ from steelpipe.evaluation.splits import build_manifest
 from steelpipe.features.build import FeatureSpec, build_features
 from steelpipe.models import bundle as bundles
 from steelpipe.models.registry import make_model
-from steelpipe.service import PipeInputs, load_service
+from steelpipe.service import LABELS, PipeInputs, load_service
 
 APP = str(PROJECT_ROOT / "app" / "streamlit_app.py")
 
@@ -81,6 +81,37 @@ def test_service_uses_the_features_of_the_cited_experiment(folder, dataset):
     assert service.predict(inputs).ys.value == pytest.approx(direct.predict(features)[0])
 
 
+def test_explanation_adds_up_to_the_estimate(folder):
+    service = load_service(folder)
+    inputs = service.typical("RARE2")
+    result, found = service.predict(inputs), service.explain(inputs)
+    for target in ("uts", "ys"):
+        total = found[target].base + sum(found[target].contributions.values())
+        assert total == pytest.approx(getattr(result, target).value, abs=0.05)
+        assert set(found[target].contributions) <= set(LABELS)
+
+
+def test_comparison_reports_changes_and_refuses_to_overstate_small_differences(folder):
+    service = load_service(folder)
+    first = service.typical("MAIN")
+    same = service.compare(first, first)
+    assert same.changed == {}
+    assert same.difference == {"uts": 0, "ys": 0}
+    assert same.clear == {"uts": False, "ys": False}
+    found = service.compare(first, service.typical("RARE2"))
+    assert found.changed["grade"] == ("MAIN", "RARE2")
+    assert found.difference["uts"] == pytest.approx(-300, abs=30)
+    assert found.clear["uts"]
+
+
+def test_bundle_stores_no_order_or_stock_numbers(folder, dataset):
+    bundle = load_service(folder)._bundle
+    assert not {"order_id", "stock_id"} & {*bundle.settings.columns, *bundle.inputs.columns}
+    content = (folder / "models.joblib").read_bytes() + (folder / "bundle.json").read_bytes()
+    assert b"ORD-" not in content
+    assert b"STK-" not in content
+
+
 def test_yield_above_tensile_is_warned_about(folder):
     service = load_service(folder)
     models = service._bundle.models
@@ -118,10 +149,10 @@ def test_typical_recipe_is_predicted_close_to_its_grade(folder):
 @pytest.mark.parametrize(
     ("change", "text"),
     [
-        ({"grade": "YENI"}, "veride hiç yok"),
-        ({"furnace_temp": 950}, "Fırın sıcaklığı = 950, MAIN için gözlenen 900–900"),
-        ({"c": 0.25}, "C = 0,25"),
-        ({"furnace": "F9"}, "F9 ile hiç kaydedilmemiş"),
+        ({"grade": "YENI"}, "Kalite referans kayıtlarda yok"),
+        ({"furnace_temp": 950}, "950; gözlenen aralık 900–900"),
+        ({"c": 0.25}, "0,25; gözlenen aralık"),
+        ({"furnace": "F9"}, "hiç kaydedilmemiş. F9"),
     ],
 )
 def test_inputs_outside_the_records_are_warned_about(folder, change, text):
@@ -185,7 +216,7 @@ def test_app_explains_a_zero_value_and_a_missing_model(folder, monkeypatch, tmp_
     monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
     app = AppTest.from_file(APP, default_timeout=30).run()
     app.button[0].click().run()
-    assert "birlikte denenip denenmediği" in app.success[0].value
+    assert "birlikte değerleri" in app.success[0].value
     app.number_input(key="MAIN-c").set_value(0.0)
     app.button[0].click().run()
     assert "sıfırdan büyük" in app.error[0].value

@@ -14,7 +14,9 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
-from steelpipe.data.contract import PROJECT_ROOT, DataError
+from steelpipe.anomaly.reference import ReferenceProfile
+from steelpipe.data.contract import PROJECT_ROOT, DataError, load_contract
+from steelpipe.data.groups import group_ids
 from steelpipe.data.loader import Dataset
 from steelpipe.environment import runtime_versions
 from steelpipe.evaluation.experiment import (
@@ -27,6 +29,7 @@ from steelpipe.evaluation.experiment import (
 from steelpipe.evaluation.tuning import SELECTED, Choice, choice_from_dict
 from steelpipe.features.build import CATEGORICAL, NUMERIC, FeatureSpec, build_features
 from steelpipe.models.intervals import ERROR_LEVEL, error_margins
+from steelpipe.recipe.search import recorded_settings
 
 MODEL_CONFIG = PROJECT_ROOT / "configs" / "model.toml"
 BUNDLE_DIR = PROJECT_ROOT / "artifacts" / "models" / "current"
@@ -45,6 +48,9 @@ class ModelConfig(BaseModel):
 @dataclass(frozen=True)
 class Bundle:
     models: dict[str, Any]
+    profile: ReferenceProfile
+    settings: pd.DataFrame  # recorded process settings with their measured strength
+    inputs: pd.DataFrame  # training inputs without identifiers, the background of SHAP
     features: dict[str, FeatureSpec]
     info: dict
 
@@ -113,7 +119,13 @@ def train_bundle(
         for target, choice in choices.items()
     }
     folder.mkdir(parents=True, exist_ok=True)
-    joblib.dump(models, folder / "models.joblib")
+    stored = {
+        "models": models,
+        "profile": ReferenceProfile().fit(frame, group_ids(frame, load_contract())),
+        "settings": recorded_settings(frame),
+        "inputs": frame[[*NUMERIC, *CATEGORICAL]].reset_index(drop=True),
+    }
+    joblib.dump(stored, folder / "models.joblib")
     info = {
         "status": config.status,
         "experiment": config.experiment,
@@ -158,10 +170,10 @@ def load_bundle(folder: Path = BUNDLE_DIR) -> Bundle:
     if any(info["versions"].get(name) != current[name] for name in PINNED_LIBRARIES):
         raise DataError("the model was made with other library versions; train again")
     return Bundle(
-        joblib.load(folder / "models.joblib"),
-        {
+        **joblib.load(folder / "models.joblib"),
+        features={
             target: FeatureSpec.model_validate(stored["features"])
             for target, stored in info["models"].items()
         },
-        info,
+        info=info,
     )
