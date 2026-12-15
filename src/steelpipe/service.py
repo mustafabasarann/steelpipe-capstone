@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from openpyxl import Workbook
 from pydantic import BaseModel, ConfigDict, Field
 
 from steelpipe.anomaly.reference import CHECKS
+from steelpipe.data import quality
+from steelpipe.data.contract import load_contract
 from steelpipe.data.groups import ELEMENTS
+from steelpipe.data.loader import parse_workbook
+from steelpipe.data.quality import Check, quality_flags
 from steelpipe.evaluation.experiment import GRADE_MIN_RECORDS
 from steelpipe.explain.shap_report import contributions
-from steelpipe.features.build import NUMERIC, build_features
+from steelpipe.features.build import CATEGORICAL, NUMERIC, build_features
 from steelpipe.models import bundle as bundles
 from steelpipe.recipe.search import SETTING, Target, rank
 
@@ -90,6 +96,32 @@ class Comparison:
     clear: dict[str, bool]  # larger than the error margin of either estimate
 
 
+SEVERITY = {"error": "Hata", "warning": "Uyarı", "info": "Bilgi"}
+FAR_FROM_ESTIMATE = Check(
+    "info", "Ölçüm, tahmin aralığının dışında. Ölçümü veya kaydı kontrol edin."
+)
+FILE_LABELS = LABELS | {
+    "order_id": "Sipariş", "stock_id": "Stok no", "uts": "Çekme", "ys": "Akma",
+}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class WorkbookCheck:
+    records: int
+    findings: pd.DataFrame  # one line per finding, most serious first
+    estimates: pd.DataFrame
+
+
+def empty_workbook() -> bytes:
+    """A workbook with the expected headers and no records."""
+    contract, book, buffer = load_contract(), Workbook(), BytesIO()
+    for _ in range(contract.header_row - 1):
+        book.active.append(["SteelPipe veri şablonu"])
+    book.active.append(contract.headers)
+    book.save(buffer)
+    return buffer.getvalue()
+
+
 class PredictionService:
     def __init__(self, bundle: bundles.Bundle) -> None:
         self._bundle = bundle
@@ -154,6 +186,68 @@ class PredictionService:
             for name in difference
         }
         return Comparison(before, after, changed, difference, clear)
+
+    def check_workbook(self, content: bytes) -> WorkbookCheck:
+        """Check a new file with the company's columns. Records are only flagged."""
+        contract = load_contract()
+        dataset = parse_workbook(content, contract)
+        frame = dataset.frame
+        lines = [
+            (row, flag.code, flag.column, "")
+            for row, flag in quality_flags(dataset, contract).set_index("row_id").iterrows()
+        ]
+        lines += [(f.row_id, f.code, f.column, f.detail) for f in self._bundle.profile.check(frame)]
+        usable = (frame[[*NUMERIC, *CATEGORICAL]].notna().all(axis=1)) & (
+            frame[list(NUMERIC)] >= 0
+        ).all(axis=1)
+        estimates = pd.DataFrame(index=frame.index, columns=["uts", "ys"], dtype=float)
+        if usable.any():
+            for target in ("uts", "ys"):
+                values = self._values(target, frame[usable])
+                estimates.loc[usable, target] = values
+                margins = [self._margin(target, grade)[0] for grade in frame["grade"][usable]]
+                far = np.abs(frame[target][usable] - values) > np.array(margins)
+                lines += [
+                    (
+                        row,
+                        "far_from_estimate",
+                        target,
+                        f"Tahmin {estimates.loc[row, target]:.0f} MPa.",
+                    )
+                    for row in frame.index[usable][far]
+                ]
+        checks = quality.CHECKS | CHECKS | {"far_from_estimate": FAR_FROM_ESTIMATE}
+        findings = pd.DataFrame(
+            [
+                {
+                    "Excel satırı": int(row[1:]),
+                    "Önem": SEVERITY[checks[code].severity],
+                    "Alan": FILE_LABELS.get(column, ""),
+                    "Uyarı": checks[code].message,
+                    "Ayrıntı": detail,
+                }
+                for row, code, column, detail in lines
+            ],
+            columns=["Excel satırı", "Önem", "Alan", "Uyarı", "Ayrıntı"],
+        )
+        order = findings["Önem"].map(list(SEVERITY.values()).index)
+        findings = (
+            findings.assign(order=order)
+            .sort_values(["order", "Excel satırı"], kind="stable")
+            .drop(columns="order")
+            .reset_index(drop=True)
+        )
+        table = pd.DataFrame(
+            {
+                "Excel satırı": [int(row[1:]) for row in frame.index],
+                "Sac kalite": frame["grade"].to_numpy(),
+                "Çekme ölçümü": frame["uts"].to_numpy(),
+                "Çekme tahmini": estimates["uts"].round().to_numpy(),
+                "Akma ölçümü": frame["ys"].to_numpy(),
+                "Akma tahmini": estimates["ys"].round().to_numpy(),
+            }
+        )
+        return WorkbookCheck(len(frame), findings, table)
 
     def find_settings(self, inputs: PipeInputs, uts: Target, ys: Target) -> pd.DataFrame:
         """Recorded process settings of this grade, ranked for the given chemistry.

@@ -39,7 +39,9 @@ def test_coverage_is_close_to_nominal_and_uses_only_other_folds():
     assert held_out["overall"]["coverage"] < 0.85
 
 
-@pytest.mark.parametrize("name", ["ridge", "random_forest", "lightgbm", "xgboost", "mlp"])
+@pytest.mark.parametrize(
+    "name", ["grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp"]
+)
 def test_contributions_add_up_to_the_prediction(make_dataset, name):
     frame = make_dataset(graded_records()).frame.assign(c=0.15, si=0.02)  # only the grade varies
     spec = FeatureSpec()

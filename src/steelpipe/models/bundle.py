@@ -27,8 +27,9 @@ from steelpipe.evaluation.experiment import (
     prediction_matrix,
 )
 from steelpipe.evaluation.tuning import SELECTED, Choice, choice_from_dict
+from steelpipe.explain.shap_report import contributions
 from steelpipe.features.build import CATEGORICAL, NUMERIC, FeatureSpec, build_features
-from steelpipe.models.intervals import ERROR_LEVEL, error_margins
+from steelpipe.models.intervals import ERROR_LEVEL, error_margins, measured_coverage
 from steelpipe.recipe.search import recorded_settings
 
 MODEL_CONFIG = PROJECT_ROOT / "configs" / "model.toml"
@@ -150,12 +151,36 @@ def train_bundle(
             )
             for target, name in config.models.items()
         },
+        "coverage": {
+            target: measured_coverage(
+                np.abs(prediction_matrix(predictions, target, name) - frame[target].to_numpy()),
+                _fold_matrix(predictions, target, name),
+                frame["grade"],
+            )
+            for target, name in config.models.items()
+        },
+        "comparison": record["summary"],
+        "importance": {
+            target: _importance(models[target], build_features(frame, choice.features))
+            for target, choice in choices.items()
+        },
         "support": observed_support(frame),
     }
     (folder / "bundle.json").write_text(
         json.dumps(info, indent=1, ensure_ascii=False), encoding="utf-8"
     )
     return info
+
+
+def _fold_matrix(predictions: pd.DataFrame, target: str, model: str) -> np.ndarray:
+    part = predictions[(predictions["target"] == target) & (predictions["model"] == model)]
+    return part.pivot(index="repeat", columns="position", values="fold").to_numpy()  # noqa: PD010
+
+
+def _importance(model: Any, features: pd.DataFrame) -> dict[str, float]:
+    """Mean absolute SHAP contribution per input in MPa, over all records."""
+    table, _ = contributions(model, features, features)
+    return table.abs().mean().sort_values(ascending=False).to_dict()
 
 
 def load_bundle(folder: Path = BUNDLE_DIR) -> Bundle:

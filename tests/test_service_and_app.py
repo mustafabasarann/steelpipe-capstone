@@ -16,7 +16,7 @@ from steelpipe.evaluation.splits import build_manifest
 from steelpipe.features.build import FeatureSpec, build_features
 from steelpipe.models import bundle as bundles
 from steelpipe.models.registry import make_model
-from steelpipe.service import LABELS, PipeInputs, load_service
+from steelpipe.service import LABELS, PipeInputs, empty_workbook, load_service
 
 APP = str(PROJECT_ROOT / "app" / "streamlit_app.py")
 
@@ -227,3 +227,71 @@ def test_app_explains_a_zero_value_and_a_missing_model(folder, monkeypatch, tmp_
     app = AppTest.from_file(APP, default_timeout=30).run()
     assert not app.exception
     assert "steelpipe train" in app.error[0].value
+
+
+def test_new_workbook_is_checked_without_changing_it(folder, make_workbook):
+    service = load_service(folder)
+    records = graded_records()[:4]
+    records[0]["ys"] = records[0]["uts"] + 1
+    records[1]["order_id"] = "-"
+    records[2]["c"] = "bozuk"
+    records[3]["uts"] = 950
+    check = service.check_workbook(make_workbook(records))
+    assert check.records == 4
+    found = {
+        (row["Excel satırı"], row["Önem"], row["Alan"]) for _, row in check.findings.iterrows()
+    }
+    assert {(3, "Hata", "Akma"), (4, "Uyarı", "Sipariş"), (5, "Hata", "C")} <= found
+    assert (6, "Bilgi", "Çekme") in found
+    assert check.findings["Önem"].iloc[0] == "Hata"
+    assert check.estimates["Çekme tahmini"].isna().tolist() == [False, False, True, False]
+    assert check.estimates["Çekme tahmini"].iloc[0] == pytest.approx(700, abs=15)
+
+
+def test_empty_template_has_the_expected_headers(folder):
+    with pytest.raises(DataError, match="no records"):
+        load_service(folder).check_workbook(empty_workbook())
+
+
+def open_screen(name):
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.radio(key="screen").set_value(name).run()
+    assert not app.exception
+    return app
+
+
+def test_search_screen_ranks_recorded_settings_or_says_none_fits(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = open_screen("Hedefe göre ayar ara")
+    app.button[0].click().run()
+    assert "En az bir hedef" in app.error[0].value
+    app.number_input(key="search-uts-en az").set_value(600.0)
+    app.button[0].click().run()
+    assert not app.exception
+    assert "Aralık hedefte" in app.dataframe[0].value["Durum"].tolist()
+    assert any("onaylı üretim sınırı değildir" in caption.value for caption in app.caption)
+    app.number_input(key="search-uts-en az").set_value(3000.0)
+    app.button[0].click().run()
+    assert "hiçbirinde tahmin hedefe girmiyor" in app.error[0].value
+
+
+def test_trust_and_data_screens_open(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = open_screen("Model güveni")
+    info = load_service(folder).info
+    shown = [metric.value for metric in app.metric]
+    assert f"{info['metrics']['uts']['mae']:.1f} MPa".replace(".", ",") == shown[0]
+    assert len(shown) == 8
+    assert not open_screen("Dosya kontrolü").error
+
+
+def test_saved_recipe_is_compared_with_the_next_one(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = AppTest.from_file(APP, default_timeout=60).run()
+    app.button[0].click().run()
+    next(b for b in app.button if b.label == "Karşılaştırma için sakla").click().run()
+    app.number_input(key="MAIN-c").set_value(0.11)
+    app.button[0].click().run()
+    assert not app.exception
+    assert any("Saklanan reçeteye göre fark" in item.value for item in app.subheader)
+    assert any("güvenilir bir fark sayılmaz" in item.value for item in app.markdown)

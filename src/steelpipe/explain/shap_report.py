@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import shap
+from sklearn.base import BaseEstimator
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 
@@ -21,13 +22,17 @@ def _source(column: str, numeric: set[str]) -> str:
 
 
 def contributions(
-    model: Pipeline, background: pd.DataFrame, inputs: pd.DataFrame
+    model: BaseEstimator, background: pd.DataFrame, inputs: pd.DataFrame
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Contribution of every input to each prediction, and the base value.
 
     base + sum of contributions equals the prediction. They describe what the model uses; they
     do not show that changing an input changes the pipe.
     """
+    if not isinstance(model, Pipeline):  # the grade mean: the grade explains everything
+        base = float(np.mean(model.predict(background)))
+        table = pd.DataFrame(0.0, index=inputs.index, columns=inputs.columns)
+        return table.assign(grade=model.predict(inputs) - base), base
     prepare, fitted = model.named_steps["prepare"], model.named_steps["model"]
     columns = list(prepare.get_feature_names_out())
     known, asked = (np.asarray(prepare.transform(X), dtype=float) for X in (background, inputs))
