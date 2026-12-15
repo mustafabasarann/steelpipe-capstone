@@ -81,5 +81,13 @@ değiştirilemeyeceği için aday değişmedi; ama Ridge'in Akma'daki yerinin za
 ## Beklentiler
 1. Tuttu.
 2. Tuttu: Çekme 18.9; Akma 27.7–30.7.
-3. Tuttu: Çekme 13.7'ye karşı 12.6, Akma 23.2'ye karşı 19.8.
+3. Kısmen: Çekme 13.7'ye karşı 12.6. Akma'daki 23.2–19.8 farkı Ridge'i başka ailelerle karşılaştırıyor; aynı aileyle
+   XGBoost ve LightGBM kötüleşmiyor (deney 0009).
 4. Tuttu.
+
+## Ek (2026-12-16, model denetimi)
+- %90 kapsama yalnız olağan yeni sipariş testi içindir. Görülmemiş dökümde uygulamadaki Çekme payı %66 kapsıyor (deney 0009).
+- En yeni siparişlerde Çekme modeli kalite ortalamasını geçmiyor (13.7'ye karşı 13.3, ayırt edilemiyor).
+- Kapsama tablosundaki 10 tekrar aynı kayıtları kullanır; tekrarlar arası fark gerçek belirsizlikten küçüktür.
+- En yeni sipariş testi zamanın saf etkisi değildir: eğitim daha küçük, kimya ve kalite dağılımı farklıdır. Sipariş
+  numarasının zaman sırasını verdiği bir varsayımdır.

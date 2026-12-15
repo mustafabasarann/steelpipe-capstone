@@ -48,13 +48,14 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 
 ## Phase 8: Kabul ve teslim (kod 5 Ocak, rapor 10 Ocak)
 - [x] Temiz kurulum denemesi, kılavuz
-- [ ] Bağımsız denetim (üretim tamam, model doğrulama sürüyor)
-- [ ] Demo senaryosu ve yedeği
+- [x] Bağımsız denetim: üretim ve model doğrulama; bulgular düzeltildi
+- [x] Demo senaryosu
+- [ ] Demo provası, ikinci bilgisayar ve ekran kaydı (öğrenciler)
 - [ ] Rapor için doğrulanmış tablo ve şekiller (metni öğrenciler yazar)
 
 ## Final kabul listesi
 - [x] Tek komutla kurulum ve başlatma, temiz ortamda denendi
-- [ ] Testler ve ruff geçiyor, kritik denetim bulgusu yok
+- [x] Testler ve ruff geçiyor, kritik denetim bulgusu yok
 - [x] RF, XGB, LGBM, MLP aynı gruplu bölünmelerde karşılaştırıldı
 - [x] R² ≥ 0.85 ve RMSE ≤ 30 sonucu tutsa da tutmasa da raporlandı
 - [x] Kalite bazında hata ve n, aralık kapsaması verildi
