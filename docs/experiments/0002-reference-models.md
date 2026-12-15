@@ -31,7 +31,7 @@ Commit `10ec54f`, 25 sn. 10 tekrarın ortalaması; köşeli parantez gruplar üz
 | Akma | LightGBM | 27.0 [23.6, 30.8] | 37.2 [33.0, 41.4] | 0.70 [0.61, 0.76] |
 | Akma | XGBoost | 26.3 [22.9, 30.1] | 36.8 [32.6, 41.1] | 0.71 [0.62, 0.77] |
 
-**Eşleştirilmiş MAE farkları.** `steelpipe compare 0002-reference-grouped`, 200.000 örnekleme. Pozitif fark, ilk modelin
+**Eşleştirilmiş MAE farkları.** `steelpipe compare 0002-reference-grouped --draws 200000`. Pozitif fark, ilk modelin
 daha kötü olduğunu gösterir. "Kimya grupları" aynı kalite ve kimyayı da birleştirir (41 grup); daha temkinli bir kontroldür.
 
 | Hedef | Karşılaştırma | Fark (MPa) | Sipariş grupları, %95 | Kimya grupları, %95 |
@@ -46,13 +46,13 @@ daha kötü olduğunu gösterir. "Kimya grupları" aynı kalite ve kimyayı da b
 | Akma | Ridge − XGBoost | −0.04 | −1.42…1.23 | −2.24…1.22 |
 | Akma | LightGBM − XGBoost | 0.73 | 0.09…1.34 | −0.03…1.46 |
 
-Çekme'de öğrenen modellerin üstünlüğü sağlam. **Akma'da hiçbir modelin basit kalite ortalamasına üstünlüğü sağlam değil:**
-fark yaklaşık 1.8 MPa ve temkinli kontrolde sıfırdan ayırt edilemiyor.
+Çekme'de öğrenen modellerin üstünlüğü sağlam. Akma'da MAE üstünlüğü sınırda (yaklaşık 1.8 MPa), ama büyük hatalara
+duyarlı ölçütlerde Ridge açıkça daha iyi: kalite ortalamasına göre RMSE farkı 4.1 MPa [1.3, 7.0], temkinli gruplarda
+[0.1, 9.2]; R² farkı 0.07 [0.02, 0.12].
 
-**Seçim sınırda.** Protokoldeki 2000 örnekleme kararlı değil: sonuç, rastgele başlangıca göre değişiyor. Akma'da kural
-başlangıçların %45'inde Ridge, %55'inde kalite ortalaması seçiyor; Çekme'de %67'sinde LightGBM. Dondurulmuş kural (seed 0)
-Ridge ve LightGBM verdi, geçici model bunları kullanıyor. Örnekleme sayısını artırmak protokol değişikliğidir ve
-kullanıcı onayı bekliyor (`docs/open_questions.md` 14).
+**Düzeltme (2026-12-15).** Bu kayıt önce "Akma'da hiçbir model kalite ortalamasını sağlam biçimde geçmiyor" diyordu. Bu yalnız
+MAE için doğruydu. İlk seçim kuralı da değiştirildi: gerekçe, kararlılık ölçümü ve güncel geçici modeller karar 0008'de.
+İlk kuralla geçici modeller LightGBM ve Ridge'di; şimdi XGBoost ve Ridge.
 
 **Gürültüye göre.** RMSE, tekrar standart sapmasının Çekme'de 2.2 (XGBoost), Akma'da 1.45 (Ridge) katı. Bir tekrar standart
 sapması içinde kalan tahmin: Çekme %45, Akma %60.

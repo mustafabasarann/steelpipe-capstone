@@ -2,8 +2,7 @@
 status = "reference"
 experiment = "0002-reference-grouped"
 
-# Chosen by the rule in docs/decisions/0001 from experiment 0002. Both choices are borderline:
-# see "Seçim sınırda" in docs/experiments/0002-reference-models.md.
+# Provisional choice, reasons in docs/decisions/0008-model-selection-rule.md.
 [models]
-uts = "lightgbm"
+uts = "xgboost"
 ys = "ridge"

@@ -9,7 +9,8 @@
 | Çekme | XGBoost | 14.0 | 19.4 | 0.91 | Tutuyor |
 | Akma | Ridge | 26.3 | 36.1 | 0.72 | Tutmuyor |
 
-Akma'da hiçbir model kalite ortalamasını sağlam biçimde geçmiyor (fark yaklaşık 1.8 MPa).
+Akma'da Ridge, kalite ortalamasından RMSE'de açıkça (4.1 MPa), MAE'de sınırda (1.8 MPa) daha iyi.
+Geçici modeller: Çekme XGBoost, Akma Ridge (karar 0008).
 
 ## Sıradaki iş: Phase 4, model geliştirme
 1. Beklentileri deney kaydına önceden yaz.
@@ -18,9 +19,6 @@ Akma'da hiçbir model kalite ortalamasını sağlam biçimde geçmiyor (fark yak
 4. Gruplu conformal aralık; kapsama kalite bazında ölçülür. SHAP tekrarlar üzerinden.
 5. Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test.
 6. İki denetçi, ardından final model için **kullanıcı onayı**.
-
-## Bekleyen kullanıcı kararı
-Seçim kuralındaki bootstrap sayısı (`docs/open_questions.md` 14).
 
 ## Bilinmesi gerekenler
 - Deney çıktıları ve model `artifacts/` altında, git dışında. Yeni makinede: `data.local.toml` oluştur, iki deneyi çalıştır, `train`.

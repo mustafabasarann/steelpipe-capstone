@@ -17,6 +17,7 @@ from steelpipe.data.loader import load_company
 from steelpipe.data.quality import quality_flags
 from steelpipe.environment import runtime_versions
 from steelpipe.evaluation.experiment import (
+    COMPARISON_DRAWS,
     compare_models,
     load_config,
     load_predictions,
@@ -111,13 +112,13 @@ def _compare(args: argparse.Namespace) -> int:
     dataset = load_company(contract)
     predictions = load_predictions(args.experiment, dataset.sha256)
     table = compare_models(predictions, dataset.frame, contract, args.draws)
-    print(f"MAE difference in MPa, 95% intervals, {args.draws} draws")
-    print(f"{'':<34}{'difference':>10}{'order groups':>18}{'chemistry groups':>18}")
+    print(f"first minus second, 95% intervals, {args.draws} draws")
+    print(f"{'':<42}{'difference':>10}{'order groups':>20}{'chemistry groups':>20}")
     for row in table.itertuples():
-        pair = f"{row.target}  {row.first} - {row.second}"
-        order = f"[{row.order_low:.2f}, {row.order_high:.2f}]"
-        chemistry = f"[{row.chemistry_low:.2f}, {row.chemistry_high:.2f}]"
-        print(f"{pair:<34}{row.difference:>10.2f}{order:>18}{chemistry:>18}")
+        pair = f"{row.target}  {row.first} - {row.second}  {row.metric}"
+        order = f"[{row.order_low:.3f}, {row.order_high:.3f}]"
+        chemistry = f"[{row.chemistry_low:.3f}, {row.chemistry_high:.3f}]"
+        print(f"{pair:<42}{row.difference:>10.3f}{order:>20}{chemistry:>20}")
     return 0
 
 
@@ -147,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     experiment.set_defaults(handler=_experiment)
     compare = commands.add_parser("compare", help="compare all models of a grouped experiment")
     compare.add_argument("experiment")
-    compare.add_argument("--draws", type=int, default=200_000)
+    compare.add_argument("--draws", type=int, default=COMPARISON_DRAWS)
     compare.set_defaults(handler=_compare)
     train = commands.add_parser("train", help="fit the models named in configs/model.toml")
     train.set_defaults(handler=_train)

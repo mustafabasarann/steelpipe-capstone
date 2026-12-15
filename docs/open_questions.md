@@ -18,5 +18,4 @@ Parantez içi, cevap gelene kadarki varsayımdır. Cevap gelince tarihi ve kayna
 11. Rapor şablonu Teams'ten alındı mı?
 12. T9'daki "RF, DTR" ne demek? (Random Forest ve karar ağacı.)
 13. Proje ve veri klasörünün OneDrive'da olması uygun mu?
-14. Model seçim kuralındaki bootstrap sayısı 2000'den 200.000'e çıkarılsın mı? 2000 kararsız sonuç veriyor (deney 0002).
-    Protokol değişikliği olduğu için onay gerekir. (Onaya kadar geçici model değişmez.)
+14. Bootstrap sayısı: **çözüldü 2026-12-15**, kullanıcı kararı devretti; 20.000 (karar 0008).

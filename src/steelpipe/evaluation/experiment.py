@@ -24,7 +24,6 @@ from steelpipe.evaluation.metrics import (
     METRICS,
     group_bootstrap,
     interval,
-    paired_mae_difference,
     pooled_metrics,
 )
 from steelpipe.evaluation.noise import noise_floor
@@ -34,6 +33,7 @@ from steelpipe.models.registry import make_model
 
 EXPERIMENTS_DIR = PROJECT_ROOT / "artifacts" / "experiments"
 TARGETS = ("uts", "ys")
+COMPARISON_DRAWS = 20_000  # enough for stable bounds, see docs/decisions/0008
 GRADE_MIN_RECORDS = 65  # decision 0001: no claims about smaller grades
 
 
@@ -136,9 +136,15 @@ def summarise_grouped(
 
 
 def compare_models(
-    predictions: pd.DataFrame, frame: pd.DataFrame, contract: DataContract, draws: int
+    predictions: pd.DataFrame,
+    frame: pd.DataFrame,
+    contract: DataContract,
+    draws: int = COMPARISON_DRAWS,
 ) -> pd.DataFrame:
-    """Every model pair of a grouped experiment, with the protocol's groups and with larger ones."""
+    """Every model pair and metric of a grouped experiment: `first` minus `second`.
+
+    Intervals are given for the protocol's groups and for the larger chemistry groups.
+    """
     levels = {
         "order": group_ids(frame, contract).to_numpy(),
         "chemistry": chemistry_group_ids(frame, contract).to_numpy(),
@@ -148,14 +154,22 @@ def compare_models(
         truth = frame[target].to_numpy()
         models = list(dict.fromkeys(predictions["model"]))
         matrices = {name: prediction_matrix(predictions, target, name) for name in models}
+        values = {name: pooled_metrics(truth, matrix) for name, matrix in matrices.items()}
+        samples = {
+            (level, name): group_bootstrap(truth, matrix, groups, draws)
+            for level, groups in levels.items()
+            for name, matrix in matrices.items()
+        }
         for first, second in combinations(models, 2):
-            row = {"target": target, "first": first, "second": second}
-            for level, groups in levels.items():
-                difference, (low, high) = paired_mae_difference(
-                    truth, matrices[first], matrices[second], groups, draws
-                )
-                row |= {"difference": difference, f"{level}_low": low, f"{level}_high": high}
-            rows.append(row)
+            for metric in METRICS:
+                row = {"target": target, "first": first, "second": second, "metric": metric}
+                row["difference"] = values[first][metric] - values[second][metric]
+                for level in levels:
+                    bounds = interval(
+                        samples[level, first][metric] - samples[level, second][metric]
+                    )
+                    row[f"{level}_low"], row[f"{level}_high"] = bounds
+                rows.append(row)
     return pd.DataFrame(rows)
 
 

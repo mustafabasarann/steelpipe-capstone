@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 BOOTSTRAP_DRAWS = 2000
+BOOTSTRAP_CHUNK = 20_000
 METRICS = ("mae", "rmse", "r2")
 
 
@@ -35,7 +36,8 @@ def group_bootstrap(
     """Metric values when whole groups are resampled.
 
     The same seed gives the same resampled groups, so subtracting the draws of two models
-    yields a paired comparison.
+    yields a paired comparison. The draws describe which orders were recorded, not the
+    variation from refitting on other orders, so intervals are somewhat too narrow.
     """
     error = np.atleast_2d(predictions) - truth
     labels, names = pd.factorize(groups)
@@ -45,37 +47,25 @@ def group_bootstrap(
         rows = np.atleast_2d(values)
         return np.stack([np.bincount(labels, row, minlength=count) for row in rows], axis=1)
 
-    weights = np.random.default_rng(seed).multinomial(count, np.full(count, 1 / count), size=draws)
-    records = weights @ per_group(np.ones(len(truth)))
     centred = truth - truth.mean()
-    total = weights @ per_group(centred**2) - (weights @ per_group(centred)) ** 2 / records
-    squares = weights @ per_group(np.square(error))
-    return {
-        "mae": ((weights @ per_group(np.abs(error))) / records).mean(axis=1),
-        "rmse": np.sqrt(squares / records).mean(axis=1),
-        "r2": (1 - squares / total).mean(axis=1),
-    }
-
-
-def paired_mae_difference(
-    truth: np.ndarray,
-    first: np.ndarray,
-    second: np.ndarray,
-    groups: np.ndarray,
-    draws: int,
-    seed: int = 0,
-) -> tuple[float, list[float]]:
-    """MAE of `first` minus MAE of `second`, with a 95% interval from resampled groups.
-
-    The interval covers which orders were recorded, not the variation from refitting the models
-    on other orders, so it is somewhat too narrow.
-    """
-    difference = (np.abs(first - truth) - np.abs(second - truth)).mean(axis=0)
-    labels, names = pd.factorize(groups)
-    count = len(names)
-    weights = np.random.default_rng(seed).multinomial(count, np.full(count, 1 / count), size=draws)
-    values = (weights @ np.bincount(labels, difference)) / (weights @ np.bincount(labels))
-    return float(difference.mean()), interval(values)
+    sizes, sums, squares = (per_group(v) for v in (np.ones(len(truth)), centred, centred**2))
+    absolute, squared = per_group(np.abs(error)), per_group(np.square(error))
+    rng = np.random.default_rng(seed)
+    parts = []
+    for start in range(0, draws, BOOTSTRAP_CHUNK):  # bounded memory for many draws
+        size = min(BOOTSTRAP_CHUNK, draws - start)
+        weights = rng.multinomial(count, np.full(count, 1 / count), size=size).astype(float)
+        records = weights @ sizes
+        total = weights @ squares - (weights @ sums) ** 2 / records
+        residual = weights @ squared
+        parts.append(
+            (
+                ((weights @ absolute) / records).mean(axis=1),
+                np.sqrt(residual / records).mean(axis=1),
+                (1 - residual / total).mean(axis=1),
+            )
+        )
+    return dict(zip(METRICS, map(np.concatenate, zip(*parts, strict=True)), strict=True))
 
 
 def interval(draws: np.ndarray, level: float = 0.95) -> list[float]:

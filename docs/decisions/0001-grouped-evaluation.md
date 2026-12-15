@@ -21,7 +21,8 @@ sonra 10 tekrarın ortalaması alınır. Kat bazında R² ortalaması ana sonuç
 Metrikler: MAE, RMSE, R², gürültü tabanına oran, ±1 tekrar standart sapması içindeki tahmin oranı, kalite bazında hata ve n,
 aralık kapsaması ve genişliği.
 
-**Belirsizlik ve seçim kuralı.** Tekrarlar aynı veriyi kullandığından tekrarlar arası sapma belirsizliği olduğundan küçük
+**Belirsizlik ve seçim kuralı.** *(Bu bölüm 2026-12-15'te karar 0008 ile değiştirildi; aşağıdaki ilk hali kayıt için duruyor.)*
+Tekrarlar aynı veriyi kullandığından tekrarlar arası sapma belirsizliği olduğundan küçük
 gösterir. Bu yüzden iki modelin MAE farkı **gruplar üzerinden eşleştirilmiş bootstrap** ile (2000 örnekleme, %95 aralık)
 değerlendirilir. Aday, en düşük MAE'li modeldir. Farkı sıfırdan ayırt edilemeyen daha basit bir model varsa o tercih
 edilir. Sadelik sırası: kalite ortalaması, Ridge, Random Forest, LightGBM, XGBoost, MLP. Son karar kullanıcınındır.

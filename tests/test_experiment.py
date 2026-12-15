@@ -97,9 +97,10 @@ def test_summary_names_the_best_model_and_scores_each_grade(make_dataset, contra
     assert summary["models"]["bad"]["mae_by_grade"] == {
         "MAIN": {"records": 80, "mae": pytest.approx(3.0)}
     }
-    table = compare_models(predictions, frame, contract, draws=500).set_index("target")
-    assert table.loc["uts", "difference"] == pytest.approx(1 - wrong.mean())
-    assert table.loc["uts", "order_high"] < 0
+    table = compare_models(predictions, frame, contract, draws=500)
+    row = table.set_index(["target", "metric"]).loc[("uts", "mae")]
+    assert row["difference"] == pytest.approx(1 - wrong.mean())
+    assert row["order_high"] < 0
 
 
 def test_seed_changes_between_repeats(data):
