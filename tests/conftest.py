@@ -47,6 +47,24 @@ def synthetic_records(count: int = 40) -> list[dict]:
     return records
 
 
+def graded_records() -> list[dict]:
+    """One main grade (80 records) and two rare ones, each with its own strength and spread."""
+    rng = np.random.default_rng(1)
+    levels = {"MAIN": (700, 600, 4), "RARE1": (500, 400, 25), "RARE2": (400, 300, 25)}
+    records = []
+    for number, record in enumerate(synthetic_records(160)):
+        grade = "MAIN" if number < 80 else "RARE1" if number < 120 else "RARE2"
+        uts, ys, spread = levels[grade]
+        record |= {
+            "grade": grade,
+            "si": 0.02 + (number // 2) / 500,  # makes the two Ceq formulas differ
+            "uts": uts + float(rng.normal(0, spread)),
+            "ys": ys + float(rng.normal(0, spread)),
+        }
+        records.append(record)
+    return records
+
+
 @pytest.fixture
 def records():
     return synthetic_records()

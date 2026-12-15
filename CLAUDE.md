@@ -39,6 +39,12 @@ $py = "$env:USERPROFILE\.venvs\steelpipe\Scripts\python.exe"
 & $py -m ruff check .
 & $py -m ruff format --check .
 & $py -m steelpipe env
+& $py -m steelpipe data-check          # veri toplamları
+& $py -m steelpipe data-splits         # dondurulmuş bölünmeler
+& $py -m steelpipe experiment <toml>   # deneyi bir kez çalıştırır
+& $py -m steelpipe compare <deney>     # model çiftleri
+& $py -m steelpipe train               # configs/model.toml -> artifacts/models/current
+& $py -m streamlit run app/streamlit_app.py
 ```
 
 Yeni makinede kurulum: `python -m venv <yol>`, `pip install -e ".[dev]"`, `git config core.hooksPath .githooks`.

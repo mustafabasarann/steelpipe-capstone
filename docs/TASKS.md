@@ -18,10 +18,10 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Protokolü dondur (karar 0001)
 
 ## Phase 3: Referans modeller ve dar sürüm (20 Aralık)
-- [ ] Metrikler, gürültü tabanı
-- [ ] Dummy, kalite ortalaması, Ridge, RF, XGB, LGBM
-- [ ] Tarihsel 100 tekrarı yeniden üret ve karşılaştır
-- [ ] Tek sayfalık tahmin ekranı
+- [x] Metrikler, gürültü tabanı
+- [x] Dummy, kalite ortalaması, Ridge, RF, XGB, LGBM
+- [x] Tarihsel 100 tekrarı yeniden üret ve karşılaştır
+- [x] Tek sayfalık tahmin ekranı
 
 ## Phase 4: Model geliştirme (25 Aralık)
 - [ ] İç içe Optuna ayarı, MLP
@@ -38,6 +38,8 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 
 ## Phase 6: Ters arama (29 Aralık)
 - [ ] Kısıtlı ızgara arama, reçete karşılaştırma
+- [ ] Girdilerin birlikte gözlenip gözlenmediği kontrolü (şu an tek tek bakılıyor)
+- [ ] Sıcaklığı güvenilir ayar kolu gibi sunma (deney 0002)
 
 ## Phase 7: Arayüz, NLP, rapor (2 Ocak; 3 Ocak özellik dondurma)
 - [ ] Veri kontrolü, tahmin, ters arama, model güveni ekranları

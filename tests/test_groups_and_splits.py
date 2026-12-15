@@ -7,7 +7,7 @@ import pytest
 from sklearn.model_selection import train_test_split
 
 from steelpipe.data.contract import DataError
-from steelpipe.data.groups import group_ids, identical_input_ids
+from steelpipe.data.groups import chemistry_group_ids, group_ids, identical_input_ids
 from steelpipe.evaluation.splits import (
     SPLITS_PATH,
     SPLITS_SHA256,
@@ -30,6 +30,16 @@ def test_shared_order_or_inputs_connect_records_in_a_chain(make_dataset, contrac
     assert len(set(groups.iloc[:12])) == 1
     assert groups.nunique() == 8
     assert groups.iloc[0] == "gr000003"
+
+
+def test_chemistry_groups_also_join_the_same_melt(make_dataset, contract, records):
+    for name in ("grade", "c"):
+        records[8][name] = records[0][name]  # same chemistry as record 0, other process and order
+    records[8]["furnace_temp"] = 880
+    frame = make_dataset(records).frame
+    assert group_ids(frame, contract).iloc[0] != group_ids(frame, contract).iloc[8]
+    larger = chemistry_group_ids(frame, contract)
+    assert larger.iloc[0] == larger.iloc[8]
 
 
 def test_missing_order_does_not_connect_unrelated_records(make_dataset, contract, records):

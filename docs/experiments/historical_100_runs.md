@@ -20,7 +20,7 @@ RMSE ≤ 30 için 26/100. Akma'da üç model pratikte ayırt edilemiyor (XGB en 
 
 ## Durum
 - VERIFIED: özet dosyası ham 600 satırdan yeniden hesaplandı (fark < 1e-14).
-- Eğitim yeniden çalıştırılmadı; üyelik, tahmin ve model saklanmamış. Yeniden üretim Phase 3 işi.
+- VERIFIED: deney 0003 eğitimi yeniden çalıştırdı; ortalamalar MAE'de en çok 0.02 MPa sapıyor.
 
 ## Sınırlama
 Bölünmeler bağımsız değil, aynı 833 satırdan geliyor. Testin ortalama %94.4'ünün siparişi eğitimde de var; bu skorlar

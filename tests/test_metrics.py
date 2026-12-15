@@ -3,7 +3,12 @@ import pandas as pd
 import pytest
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from steelpipe.evaluation.metrics import group_bootstrap, interval, pooled_metrics
+from steelpipe.evaluation.metrics import (
+    group_bootstrap,
+    interval,
+    paired_mae_difference,
+    pooled_metrics,
+)
 from steelpipe.evaluation.noise import noise_floor
 
 
@@ -68,3 +73,19 @@ def test_noise_floor_on_a_hand_calculated_example():
 def test_noise_floor_needs_repeats():
     with pytest.raises(ValueError, match="no repeated inputs"):
         noise_floor(pd.Series([1.0, 2.0]), pd.Series([0, 1]))
+
+
+def test_interval_is_95_percent_by_default():
+    assert interval(np.arange(1001)) == pytest.approx([25.0, 975.0])
+
+
+def test_paired_difference_agrees_with_the_bootstrap_of_each_model():
+    rng = np.random.default_rng(4)
+    truth, groups = rng.normal(600, 60, 60), np.repeat(np.arange(12), 5)
+    first, second = (truth + rng.normal(0, scale, (2, 60)) for scale in (30, 20))
+    difference, bounds = paired_mae_difference(truth, first, second, groups, draws=300, seed=5)
+    draws = [group_bootstrap(truth, p, groups, draws=300, seed=5)["mae"] for p in (first, second)]
+    assert bounds == pytest.approx(interval(draws[0] - draws[1]))
+    assert difference == pytest.approx(
+        pooled_metrics(truth, first)["mae"] - pooled_metrics(truth, second)["mae"]
+    )

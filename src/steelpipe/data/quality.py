@@ -7,10 +7,9 @@ from dataclasses import dataclass
 import pandas as pd
 
 from steelpipe.data.contract import DataContract
-from steelpipe.data.groups import identical_input_ids
+from steelpipe.data.groups import ELEMENTS, identical_input_ids
 from steelpipe.data.loader import Dataset
 
-ELEMENTS = ("c", "mn", "si", "cr", "mo", "v", "ni", "cu")
 MUST_BE_POSITIVE = ("c", "mn", "deformation", "furnace_temp", "furnace_speed", "uts", "ys")
 
 

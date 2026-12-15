@@ -7,6 +7,7 @@ import subprocess
 import time
 import tomllib
 from datetime import UTC, datetime
+from itertools import combinations
 from pathlib import Path
 from typing import Literal
 
@@ -15,11 +16,17 @@ import pandas as pd
 from joblib import Parallel, delayed
 from pydantic import BaseModel, ConfigDict, Field
 
-from steelpipe.data.contract import PROJECT_ROOT, DataContract
-from steelpipe.data.groups import group_ids, identical_input_ids
+from steelpipe.data.contract import PROJECT_ROOT, DataContract, DataError
+from steelpipe.data.groups import chemistry_group_ids, group_ids, identical_input_ids
 from steelpipe.data.loader import Dataset
 from steelpipe.environment import runtime_versions
-from steelpipe.evaluation.metrics import METRICS, group_bootstrap, interval, pooled_metrics
+from steelpipe.evaluation.metrics import (
+    METRICS,
+    group_bootstrap,
+    interval,
+    paired_mae_difference,
+    pooled_metrics,
+)
 from steelpipe.evaluation.noise import noise_floor
 from steelpipe.evaluation.splits import SPLITS_SHA256, Split, iter_splits
 from steelpipe.features.build import FeatureSpec, build_features
@@ -126,6 +133,41 @@ def summarise_grouped(
             }
         summary[target] = {"noise": vars(noise), "best_mae": best, "models": results}
     return summary
+
+
+def compare_models(
+    predictions: pd.DataFrame, frame: pd.DataFrame, contract: DataContract, draws: int
+) -> pd.DataFrame:
+    """Every model pair of a grouped experiment, with the protocol's groups and with larger ones."""
+    levels = {
+        "order": group_ids(frame, contract).to_numpy(),
+        "chemistry": chemistry_group_ids(frame, contract).to_numpy(),
+    }
+    rows = []
+    for target in TARGETS:
+        truth = frame[target].to_numpy()
+        models = list(dict.fromkeys(predictions["model"]))
+        matrices = {name: prediction_matrix(predictions, target, name) for name in models}
+        for first, second in combinations(models, 2):
+            row = {"target": target, "first": first, "second": second}
+            for level, groups in levels.items():
+                difference, (low, high) = paired_mae_difference(
+                    truth, matrices[first], matrices[second], groups, draws
+                )
+                row |= {"difference": difference, f"{level}_low": low, f"{level}_high": high}
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def load_predictions(name: str, data_sha256: str, folder: Path = EXPERIMENTS_DIR) -> pd.DataFrame:
+    """Read the predictions of a finished grouped experiment on the given data."""
+    result = folder / name / "result.json"
+    if not result.is_file():
+        raise DataError(f"experiment {name} has not been run on this machine")
+    record = json.loads(result.read_text(encoding="utf-8"))
+    if record["data_sha256"] != data_sha256 or record["config"]["scheme"] != "grouped":
+        raise DataError(f"experiment {name} is not a grouped experiment on the same data")
+    return pd.read_parquet(folder / name / "predictions.parquet")
 
 
 def summarise_random(predictions: pd.DataFrame, frame: pd.DataFrame) -> dict:

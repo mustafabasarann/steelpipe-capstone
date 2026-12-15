@@ -1,16 +1,20 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
+from conftest import graded_records
 
 from steelpipe.data.contract import PROJECT_ROOT
 from steelpipe.data.groups import group_ids
 from steelpipe.evaluation.experiment import (
     ExperimentConfig,
+    compare_models,
     load_config,
     predict_splits,
     prediction_matrix,
     run_experiment,
+    summarise_grouped,
 )
 from steelpipe.evaluation.splits import build_manifest, iter_splits
 from steelpipe.models.registry import MODELS
@@ -73,3 +77,34 @@ def test_committed_configs_are_valid_and_use_known_models():
     assert paths
     for path in paths:
         assert set(load_config(path).models) <= set(MODELS)
+
+
+def test_summary_names_the_best_model_and_scores_each_grade(make_dataset, contract):
+    dataset = make_dataset(graded_records())
+    frame = dataset.frame
+    truth = frame["uts"].to_numpy()
+    wrong = np.where(frame["grade"] == "MAIN", 3.0, 50.0)
+    errors = {"good": np.ones(len(truth)), "bad": wrong}
+    predictions = pd.concat(
+        pd.DataFrame(
+            {"repeat": repeat, "position": range(len(truth)), "target": target, "model": name,
+             "prediction": frame[target].to_numpy() + error}
+        )
+        for repeat in range(2) for target in ("uts", "ys") for name, error in errors.items()
+    )  # fmt: skip
+    summary = summarise_grouped(predictions, frame, contract)["uts"]
+    assert summary["best_mae"] == "good"
+    assert summary["models"]["bad"]["mae_by_grade"] == {
+        "MAIN": {"records": 80, "mae": pytest.approx(3.0)}
+    }
+    table = compare_models(predictions, frame, contract, draws=500).set_index("target")
+    assert table.loc["uts", "difference"] == pytest.approx(1 - wrong.mean())
+    assert table.loc["uts", "order_high"] < 0
+
+
+def test_seed_changes_between_repeats(data):
+    dataset, manifest = data
+    same_folds = {"grouped": [manifest["grouped"][0]] * 2}
+    found = predict_splits(config(models=("random_forest",)), dataset.frame, same_folds, n_jobs=1)
+    matrix = prediction_matrix(found, "uts", "random_forest")
+    assert (matrix[0] != matrix[1]).any()

@@ -1,0 +1,196 @@
+import json
+import time
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import graded_records
+from streamlit.testing.v1 import AppTest
+
+from steelpipe.data.contract import PROJECT_ROOT, DataError
+from steelpipe.data.groups import group_ids
+from steelpipe.evaluation.experiment import ExperimentConfig, run_experiment
+from steelpipe.evaluation.splits import build_manifest
+from steelpipe.features.build import FeatureSpec, build_features
+from steelpipe.models import bundle as bundles
+from steelpipe.models.registry import make_model
+from steelpipe.service import PipeInputs, load_service
+
+APP = str(PROJECT_ROOT / "app" / "streamlit_app.py")
+
+
+MODELS = {"uts": "lightgbm", "ys": "ridge"}
+
+
+@pytest.fixture
+def dataset(make_dataset):
+    return make_dataset(graded_records())
+
+
+@pytest.fixture
+def folder(dataset, contract, tmp_path):
+    """A bundle trained on synthetic records with non-default features."""
+    groups = group_ids(dataset.frame, contract)
+    manifest = build_manifest(groups, dataset.frame["grade"], dataset.sha256)
+    config = ExperimentConfig(
+        name="probe",
+        purpose="test",
+        scheme="grouped",
+        models=("ridge", "lightgbm"),
+        features={"carbon_equivalent": "iiw"},
+    )
+    run_experiment(config, dataset, contract, manifest, tmp_path)
+    model = bundles.ModelConfig(status="reference", experiment="probe", models=MODELS)
+    bundles.train_bundle(model, dataset, tmp_path / "bundle", tmp_path)
+    return tmp_path / "bundle"
+
+
+def expected_margin(tmp_path, dataset, target, grades):
+    """90% quantile of out-of-sample errors, computed without the project's functions."""
+    found = pd.read_parquet(tmp_path / "probe" / "predictions.parquet")
+    found = found[(found["target"] == target) & (found["model"] == MODELS[target])]
+    records = dataset.frame.iloc[found["position"]]
+    error = np.abs(found["prediction"].to_numpy() - records[target].to_numpy())
+    return float(np.quantile(error[records["grade"].isin(grades).to_numpy()], 0.9))
+
+
+def test_margins_belong_to_the_right_target_and_grade(folder, dataset, tmp_path):
+    service = load_service(folder)
+    for target in ("uts", "ys"):
+        main = getattr(service.predict(service.typical("MAIN")), target)
+        rare = getattr(service.predict(service.typical("RARE1")), target)
+        assert main.margin_is_grade_specific
+        assert not rare.margin_is_grade_specific
+        assert main.margin == pytest.approx(expected_margin(tmp_path, dataset, target, ["MAIN"]))
+        assert rare.margin == pytest.approx(
+            expected_margin(tmp_path, dataset, target, ["RARE1", "RARE2"])
+        )
+
+
+def test_service_uses_the_features_of_the_cited_experiment(folder, dataset):
+    service = load_service(folder)
+    spec = FeatureSpec(carbon_equivalent="iiw")
+    direct = make_model("ridge", spec, seed=0).fit(
+        build_features(dataset.frame, spec), dataset.frame["ys"]
+    )
+    inputs = service.typical("MAIN").model_copy(update={"si": 0.3})
+    features = build_features(pd.DataFrame([inputs.model_dump()]), spec)
+    assert service.predict(inputs).ys.value == pytest.approx(direct.predict(features)[0])
+
+
+def test_yield_above_tensile_is_warned_about(folder):
+    service = load_service(folder)
+    models = service._bundle.models
+    models["uts"], models["ys"] = models["ys"], models["uts"]
+    warnings = service.predict(service.typical("MAIN")).warnings
+    assert any("Bu sonucu kullanmayın" in warning for warning in warnings)
+
+
+def test_bundle_refuses_random_experiment_or_other_data(dataset, contract, folder, tmp_path):
+    groups = group_ids(dataset.frame, contract)
+    manifest = build_manifest(groups, dataset.frame["grade"], dataset.sha256)
+    config = ExperimentConfig(
+        name="random", purpose="test", scheme="random", models=("ridge",), features={}
+    )
+    run_experiment(config, dataset, contract, manifest, tmp_path)
+    ridge = {"uts": "ridge", "ys": "ridge"}
+    other = replace(dataset, sha256="f" * 64)
+    for name, data in (("random", dataset), ("probe", other)):
+        model = bundles.ModelConfig(status="reference", experiment=name, models=ridge)
+        with pytest.raises(DataError, match="grouped experiment on the same data"):
+            bundles.train_bundle(model, data, tmp_path / "x", tmp_path)
+
+
+def test_typical_recipe_is_predicted_close_to_its_grade(folder):
+    service = load_service(folder)
+    result = service.predict(service.typical("MAIN"))
+    assert result.uts.value == pytest.approx(700, abs=10)
+    assert result.ys.value == pytest.approx(600, abs=10)
+    assert result.uts.low < result.uts.value < result.uts.high
+    assert result.warnings == ()
+    rare = service.predict(service.typical("RARE1"))
+    assert "yalnız 40 kayıt" in rare.warnings[0]
+
+
+@pytest.mark.parametrize(
+    ("change", "text"),
+    [
+        ({"grade": "YENI"}, "veride hiç yok"),
+        ({"furnace_temp": 950}, "Fırın sıcaklığı = 950, MAIN için gözlenen 900–900"),
+        ({"c": 0.25}, "C = 0,25"),
+        ({"furnace": "F9"}, "F9 ile hiç kaydedilmemiş"),
+    ],
+)
+def test_inputs_outside_the_records_are_warned_about(folder, change, text):
+    service = load_service(folder)
+    inputs = service.typical("MAIN").model_copy(update=change)
+    assert any(text in warning for warning in service.predict(inputs).warnings)
+
+
+@pytest.mark.parametrize("change", [{"c": 0}, {"cr": -1}, {"mn": float("nan")}, {"order_id": "x"}])
+def test_impossible_inputs_are_refused(folder, change):
+    typical = load_service(folder).typical("MAIN").model_dump()
+    with pytest.raises(ValueError, match="validation error"):
+        PipeInputs(**(typical | change))
+
+
+def test_altered_model_or_other_library_version_is_refused(folder):
+    info_path = folder / "bundle.json"
+    info = json.loads(info_path.read_text(encoding="utf-8"))
+    info_path.write_text(
+        json.dumps(info | {"versions": info["versions"] | {"numpy": "0.0"}}), encoding="utf-8"
+    )
+    with pytest.raises(DataError, match="library versions"):
+        load_service(folder)
+    info_path.write_text(json.dumps(info), encoding="utf-8")
+    with (folder / "models.joblib").open("ab") as file:
+        file.write(b"x")
+    with pytest.raises(DataError, match="does not match"):
+        load_service(folder)
+
+
+def test_model_must_cite_an_experiment_that_exists(dataset, tmp_path):
+    config = bundles.ModelConfig(
+        status="reference", experiment="missing", models={"uts": "ridge", "ys": "ridge"}
+    )
+    with pytest.raises(DataError, match="has not been run"):
+        bundles.train_bundle(config, dataset, tmp_path / "bundle", tmp_path)
+
+
+def test_app_predicts_within_five_seconds(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert not app.metric
+    app.number_input(key="MAIN-furnace_temp").set_value(950.0)
+    started = time.perf_counter()
+    app.button[0].click().run()
+    assert time.perf_counter() - started < 5
+    assert not app.exception
+    service = load_service(folder)
+    inputs = service.typical("MAIN").model_copy(update={"furnace_temp": 950.0})
+    result = service.predict(inputs)
+    assert [(metric.label, metric.value) for metric in app.metric] == [
+        ("Çekme dayanımı", f"{result.uts.value:.0f} MPa"),
+        ("Akma dayanımı", f"{result.ys.value:.0f} MPa"),
+    ]
+    assert any("950" in warning.value for warning in app.warning)
+    assert any("geçerli olmayabilir" in text.value for text in app.markdown)
+
+
+def test_app_explains_a_zero_value_and_a_missing_model(folder, monkeypatch, tmp_path):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    app.button[0].click().run()
+    assert "birlikte denenip denenmediği" in app.success[0].value
+    app.number_input(key="MAIN-c").set_value(0.0)
+    app.button[0].click().run()
+    assert "sıfırdan büyük" in app.error[0].value
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", tmp_path / "none")
+    from streamlit import cache_resource
+
+    cache_resource.clear()
+    app = AppTest.from_file(APP, default_timeout=30).run()
+    assert not app.exception
+    assert "steelpipe train" in app.error[0].value

@@ -16,7 +16,12 @@ from steelpipe.data.groups import group_ids, identical_input_ids
 from steelpipe.data.loader import load_company
 from steelpipe.data.quality import quality_flags
 from steelpipe.environment import runtime_versions
-from steelpipe.evaluation.experiment import load_config, run_experiment
+from steelpipe.evaluation.experiment import (
+    compare_models,
+    load_config,
+    load_predictions,
+    run_experiment,
+)
 from steelpipe.evaluation.splits import (
     SPLITS_PATH,
     build_manifest,
@@ -24,6 +29,7 @@ from steelpipe.evaluation.splits import (
     load_manifest,
     write_manifest,
 )
+from steelpipe.models.bundle import load_model_config, train_bundle
 
 
 def _env(_: argparse.Namespace) -> int:
@@ -100,6 +106,31 @@ def _experiment(args: argparse.Namespace) -> int:
     return 0
 
 
+def _compare(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    dataset = load_company(contract)
+    predictions = load_predictions(args.experiment, dataset.sha256)
+    table = compare_models(predictions, dataset.frame, contract, args.draws)
+    print(f"MAE difference in MPa, 95% intervals, {args.draws} draws")
+    print(f"{'':<34}{'difference':>10}{'order groups':>18}{'chemistry groups':>18}")
+    for row in table.itertuples():
+        pair = f"{row.target}  {row.first} - {row.second}"
+        order = f"[{row.order_low:.2f}, {row.order_high:.2f}]"
+        chemistry = f"[{row.chemistry_low:.2f}, {row.chemistry_high:.2f}]"
+        print(f"{pair:<34}{row.difference:>10.2f}{order:>18}{chemistry:>18}")
+    return 0
+
+
+def _train(_: argparse.Namespace) -> int:
+    config = load_model_config()
+    info = train_bundle(config, load_company(load_contract()))
+    print(f"{info['status']} model trained on {info['records']} records, from {info['experiment']}")
+    for target, name in info["models"].items():
+        margin = info["error_margins"][target]["overall"]
+        print(f"  {target}: {name}, 90% of grouped errors within {margin:.1f} MPa")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="steelpipe")
     parser.add_argument("--version", action="version", version=__version__)
@@ -114,6 +145,12 @@ def build_parser() -> argparse.ArgumentParser:
     experiment = commands.add_parser("experiment", help="run a declared experiment once")
     experiment.add_argument("config", type=Path)
     experiment.set_defaults(handler=_experiment)
+    compare = commands.add_parser("compare", help="compare all models of a grouped experiment")
+    compare.add_argument("experiment")
+    compare.add_argument("--draws", type=int, default=200_000)
+    compare.set_defaults(handler=_compare)
+    train = commands.add_parser("train", help="fit the models named in configs/model.toml")
+    train.set_defaults(handler=_train)
     return parser
 
 

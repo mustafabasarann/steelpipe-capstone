@@ -57,6 +57,27 @@ def group_bootstrap(
     }
 
 
+def paired_mae_difference(
+    truth: np.ndarray,
+    first: np.ndarray,
+    second: np.ndarray,
+    groups: np.ndarray,
+    draws: int,
+    seed: int = 0,
+) -> tuple[float, list[float]]:
+    """MAE of `first` minus MAE of `second`, with a 95% interval from resampled groups.
+
+    The interval covers which orders were recorded, not the variation from refitting the models
+    on other orders, so it is somewhat too narrow.
+    """
+    difference = (np.abs(first - truth) - np.abs(second - truth)).mean(axis=0)
+    labels, names = pd.factorize(groups)
+    count = len(names)
+    weights = np.random.default_rng(seed).multinomial(count, np.full(count, 1 / count), size=draws)
+    values = (weights @ np.bincount(labels, difference)) / (weights @ np.bincount(labels))
+    return float(difference.mean()), interval(values)
+
+
 def interval(draws: np.ndarray, level: float = 0.95) -> list[float]:
     tail = (1 - level) / 2
     return [float(value) for value in np.quantile(draws, [tail, 1 - tail])]

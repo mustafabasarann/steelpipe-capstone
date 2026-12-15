@@ -1,23 +1,30 @@
 # Durum
 
 **Güncelleme:** 2026-12-15
-**Faz:** Phase 1 (temel) tamamlandı. Uygulama kodu ve yeni deney henüz yok.
+**Faz:** Phase 1, 2 ve 3 tamamlandı. Tek sayfalık tahmin ekranı geçici modelle çalışıyor.
 
-## Sıradaki iş: Phase 2, veri katmanı
-1. `configs/data.toml` (beklenen hash, başlıklar, roller) ve git dışı `configs/data.local.toml` (dosya yolu).
-2. `src/steelpipe/data/`: `contract.py`, `loader.py`, `quality.py`, `groups.py`.
-3. `src/steelpipe/evaluation/splits.py`: 5 kat × 10 tekrar gruplu, seed 0–99 rastgele; üyelik listesi.
-4. Sentetik veriyle testler, ardından gerçek dosyada toplu kontrol.
-5. `ml-validation-reviewer` incelemesi, sonra protokolü karar 0001'de dondur.
+## Bugünkü sonuç (deney 0002, yeni siparişe genelleme)
+| Hedef | En iyi | MAE | RMSE | R² | Sunum hedefi |
+|---|---|---|---|---|---|
+| Çekme | XGBoost | 14.0 | 19.4 | 0.91 | Tutuyor |
+| Akma | Ridge | 26.3 | 36.1 | 0.72 | Tutmuyor |
 
-**Kabul:** 833 satır, 142 sipariş, 130 grup (en büyüğü 52) yeniden üretilir; hiçbir grup iki kata düşmez.
-Tasarım referansı (kopyalamadan): masaüstü `SteelPipe-Capstone/src/steelpipe_baseline/data.py`, `splits.py`, `membership.py`.
+Akma'da hiçbir model kalite ortalamasını sağlam biçimde geçmiyor (fark yaklaşık 1.8 MPa).
+
+## Sıradaki iş: Phase 4, model geliştirme
+1. Beklentileri deney kaydına önceden yaz.
+2. Ceq (yok / IIW / firma) ve kalite adı (var / yok) karşılaştırması.
+3. MLP ve iç içe Optuna ayarı (iç katlar `grouped_folds` ile; dış kat ayarlamaya girmez).
+4. Gruplu conformal aralık; kapsama kalite bazında ölçülür. SHAP tekrarlar üzerinden.
+5. Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test.
+6. İki denetçi, ardından final model için **kullanıcı onayı**.
+
+## Bekleyen kullanıcı kararı
+Seçim kuralındaki bootstrap sayısı (`docs/open_questions.md` 14).
 
 ## Bilinmesi gerekenler
-- Akma R² tavanı mevcut girdilerle yaklaşık 0.87 (tahmin); 0.85 hedefi sınırda.
-- Yeni ortam tarihsel ortamdan daha yeni sürümler kullanıyor (ör. scikit-learn 1.10). Tarihsel 100 tekrar Phase 3'te
-  yeniden üretildiğinde küçük farklar beklenir.
-- Engelleyen soru yok. Açık sorular: `docs/open_questions.md`.
+- Deney çıktıları ve model `artifacts/` altında, git dışında. Yeni makinede: `data.local.toml` oluştur, iki deneyi çalıştır, `train`.
+- Akma R² tavanı mevcut girdilerle yaklaşık 0.87 (tahmin).
 
 ## Takvim
 Özellik dondurma 3 Ocak, rapor ve video 10 Ocak, jüri 13 Ocak, demo 14 Ocak 2027.
