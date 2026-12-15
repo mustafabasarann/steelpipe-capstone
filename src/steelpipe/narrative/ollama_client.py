@@ -13,11 +13,18 @@ TIMEOUT_SECONDS = 60
 SYSTEM = (
     "Sen bir çelik boru fabrikasında çalışan mühendis için yazan bir yardımcısın. Sana verilen "
     "metni Türkçe, akıcı ve en çok altı cümleyle yeniden yaz. Bütün sayıları ve birimleri aynen "
-    "koru, yeni sayı, neden veya öneri ekleme. Uyarı varsa mutlaka belirt. Yalnız metni yaz."
+    "koru, yeni sayı, neden veya öneri ekleme. Parantezli etkileri, örneğin 'C (+12 MPa)', "
+    "harfi harfine yaz. Artış veya azalış yorumu yapma. Uyarı varsa mutlaka belirt. "
+    "Yalnız metni yaz."
 )
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-# Claims the calculation never makes.
-FORBIDDEN = re.compile(r"garanti|onaylı|kesinlikle|uygundur|güvenle|öner", re.IGNORECASE)
+# An effect such as "C (+12 MPa)" may only be repeated whole: label, sign and value together.
+EFFECT = re.compile(r"[^,:.()]+\([+−]\d+ MPa\)")
+# Claims the calculation never makes, and verbs a small model attached to the wrong direction.
+FORBIDDEN = re.compile(
+    r"garanti|onaylı|kesinlikle|uygundur|güvenle|öner|yüksel|düşü|düşür|artır|azal|neden ol",
+    re.IGNORECASE,
+)
 FOREIGN_SCRIPT = re.compile(r"[\u0400-\u04ff\u0600-\u06ff\u3000-\u9fff\uac00-\ud7af]")
 
 
@@ -29,12 +36,18 @@ def accepted(reply: str, source: str, required: dict[str, str]) -> bool:
     """
     if not reply.strip() or FORBIDDEN.search(reply) or FOREIGN_SCRIPT.search(reply):
         return False
-    if Counter(NUMBER.findall(reply)) - Counter(NUMBER.findall(source)):
+    facts, text = source, reply
+    for effect in dict.fromkeys(match.strip() for match in EFFECT.findall(source)):
+        extra = text.count(effect) - source.count(effect)
+        if extra > 0:
+            return False
+        facts, text = facts.replace(effect, ""), text.replace(effect, "")
+    if Counter(NUMBER.findall(text)) - Counter(NUMBER.findall(facts)):
         return False
     if "uyarı var" in source and "uyarı" not in reply.casefold():
         return False
     for word, number in required.items():
-        position = reply.find(word)
+        position = reply.casefold().find(word.casefold())
         following = NUMBER.search(reply, position) if position >= 0 else None
         if following is None or following.group() != number:
             return False

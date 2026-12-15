@@ -59,6 +59,23 @@ def test_model_replies_are_checked(reply, valid):
     assert accepted(reply, SOURCE, REQUIRED) is valid
 
 
+@pytest.mark.parametrize(
+    ("effects", "valid"),
+    [
+        ("C (+12 MPa), Mn (−3 MPa)", True),
+        ("C (−12 MPa), Mn (−3 MPa)", False),  # wrong sign
+        ("Mn (+12 MPa), C (−3 MPa)", False),  # effects of other inputs
+        ("C +12 MPa", False),  # not repeated whole
+        ("C (+12 MPa) ve C (+12 MPa)", False),  # repeated for the other target
+        ("C (+12 MPa) ile yükseldi", False),  # interpretation
+    ],
+)
+def test_effects_must_stay_with_their_input_and_sign(effects, valid):
+    source = f"{SOURCE} Etkiler: C (+12 MPa), Mn (−3 MPa)."
+    reply = f"Çekme 700 MPa, akma 600 MPa, 2 uyarı var. Etkiler: {effects}."
+    assert accepted(reply, source, REQUIRED) is valid
+
+
 def test_reword_falls_back_when_the_model_is_missing_or_wrong():
     def client(handler):
         return httpx.Client(transport=httpx.MockTransport(handler))

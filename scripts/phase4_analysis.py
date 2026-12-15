@@ -14,7 +14,7 @@ import pandas as pd
 from joblib import Parallel, delayed
 from pydantic import BaseModel
 
-from steelpipe.data.contract import load_contract
+from steelpipe.data.contract import PROJECT_ROOT, load_contract
 from steelpipe.data.groups import chemistry_group_ids, group_ids
 from steelpipe.data.loader import load_company
 from steelpipe.evaluation.experiment import (
@@ -132,7 +132,7 @@ def unseen_melts(frame: pd.DataFrame, contract) -> dict:
 
 def newest_orders(frame: pd.DataFrame, groups: pd.Series, predictions: pd.DataFrame) -> dict:
     """Run the whole selection on older orders and predict the newest ones once."""
-    config = load_nested_config("configs/experiment/nested_tuning.toml")
+    config = load_nested_config(PROJECT_ROOT / "configs/experiment/nested_tuning.toml")
     train, test = chronological_split(frame, groups)
     tasks = [(family, target) for target in TARGETS for family in config.families]
     found = Parallel(n_jobs=-1)(

@@ -33,13 +33,9 @@ CHECKS = {
     "grade_spelling": Check("warning", "Kalite adı bilinen bir kalitenin farklı yazımı olabilir."),
     "placeholder_order": Check("warning", "Sipariş alanı gerçek bir numara gibi görünmüyor."),
     "few_grade_records": Check("info", "Bu kaliteden çok az referans kayıt var."),
-    "chemistry_outside_grade": Check(
-        "warning", "Element, bu kalitede gözlenen aralığın belirgin dışında."
-    ),
+    "chemistry_outside_grade": Check("warning", "Bu kalitede gözlenen aralığın belirgin dışında."),
     "chemistry_like_other_grade": Check("warning", "Kimya başka bir kaliteye daha çok benziyor."),
-    "process_outside_grade": Check(
-        "warning", "Proses değeri, bu kalitede gözlenen aralığın belirgin dışında."
-    ),
+    "process_outside_grade": Check("warning", "Bu kalitede gözlenen aralığın belirgin dışında."),
     "machine_new_for_grade": Check("warning", "Bu kalite bu makinede hiç kaydedilmemiş."),
     "unseen_combination": Check("warning", "Girdilerin birlikte değeri hiçbir kayda yakın değil."),
     "isolated_record": Check("info", "Kayıt, genel örüntüden ayrışıyor (Isolation Forest)."),

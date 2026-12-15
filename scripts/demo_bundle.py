@@ -39,7 +39,8 @@ def demo_workbook(path: Path, orders_per_grade: int = 30, per_order: int = 4) ->
             for _ in range(per_order):
                 serial += 1
                 record = {
-                    "order_id": f"2099-{(serial - 1) // per_order + 1000}", "stock_id": f"ORNEK{serial}",
+                    "order_id": f"2099-{(serial - 1) // per_order + 1000}",
+                    "stock_id": f"ORNEK{serial}",
                     "grade": grade, "c": round(c, 4), "mn": round(mn, 3), "si": 0.02, "cr": 0.03,
                     "mo": 0.001, "v": 0.001, "ni": 0.02, "cu": 0.03, "deformation": deformation,
                     "furnace": f"Fırın {1 + order % 2}", "furnace_temp": temperature,

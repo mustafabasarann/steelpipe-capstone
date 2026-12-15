@@ -4,8 +4,43 @@
     {
       "name": "steelpipe-app",
       "runtimeExecutable": "C:\\Users\\muham\\.venvs\\steelpipe\\Scripts\\python.exe",
-      "runtimeArgs": ["-m", "streamlit", "run", "app/streamlit_app.py", "--server.headless", "true", "--server.port", "8501", "--server.address", "localhost", "--browser.gatherUsageStats", "false"],
+      "runtimeArgs": [
+        "-m",
+        "streamlit",
+        "run",
+        "app/streamlit_app.py",
+        "--server.headless",
+        "true",
+        "--server.port",
+        "8501",
+        "--server.address",
+        "localhost",
+        "--browser.gatherUsageStats",
+        "false"
+      ],
       "port": 8501
+    },
+    {
+      "name": "steelpipe-demo",
+      "runtimeExecutable": "C:\\Users\\muham\\.venvs\\steelpipe\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "-m",
+        "streamlit",
+        "run",
+        "app/streamlit_app.py",
+        "--server.headless",
+        "true",
+        "--server.port",
+        "8502",
+        "--server.address",
+        "localhost",
+        "--browser.gatherUsageStats",
+        "false"
+      ],
+      "port": 8502,
+      "env": {
+        "STEELPIPE_BUNDLE": "artifacts/models/demo"
+      }
     }
   ]
 }

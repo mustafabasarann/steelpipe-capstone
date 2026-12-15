@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
-from fpdf import FPDF
+from fpdf import FPDF, FontFace
 
 from steelpipe.data.contract import DataError
 from steelpipe.narrative.template import TARGET_NAMES
@@ -84,7 +84,7 @@ def _heading(page: FPDF, title: str) -> None:
 
 def _text(page: FPDF, text: str, size: float = 9) -> None:
     page.set_font("body", size=size)
-    page.multi_cell(WIDTH, size * 0.5, text, new_x="LMARGIN", new_y="NEXT")
+    page.multi_cell(WIDTH, size * 0.5, text, align="L", new_x="LMARGIN", new_y="NEXT")
 
 
 def _header(page: FPDF, inputs: PipeInputs, created: date, info: dict) -> None:
@@ -116,6 +116,12 @@ def _estimates(page: FPDF, prediction: Prediction) -> None:
     page.set_xy(15, top + 22)
 
 
+def _plain(page: FPDF) -> None:
+    """Tables take over the last fill and line colours, so reset them first."""
+    page.set_fill_color(255, 255, 255)
+    page.set_draw_color(*GREY)
+
+
 def _recipe(page: FPDF, inputs: PipeInputs) -> None:
     _heading(page, "Girdiler")
     values = inputs.model_dump()
@@ -125,6 +131,7 @@ def _recipe(page: FPDF, inputs: PipeInputs) -> None:
         if name != "grade"
     ]
     page.set_font("body", size=8.5)
+    _plain(page)
     with page.table(
         width=WIDTH, col_widths=(34, 26) * 3, first_row_as_headings=False, line_height=4.6
     ) as table:
@@ -144,6 +151,7 @@ def _warnings(page: FPDF, prediction: Prediction) -> None:
     page.set_text_color(*RED)
     for warning in prediction.warnings:
         _text(page, f"• {warning}")
+    _text(page, "Yukarıdaki beklenen aralıklar bu girdiler için geçerli olmayabilir.")
     page.set_text_color(0)
 
 
@@ -180,7 +188,11 @@ def _alternatives(page: FPDF, alternatives: pd.DataFrame) -> None:
     _heading(page, "Geçmişte kaydedilmiş alternatif proses ayarları")
     headers = ("Fırın", "Makine", "Sıcaklık", "Hız", "Sç.Def", "Çekme", "Akma", "Kayıt", "Sipariş")
     page.set_font("body", size=8)
-    with page.table(width=WIDTH, line_height=4.4, text_align="CENTER") as table:
+    _plain(page)
+    heading = FontFace(emphasis="BOLD", color=(0, 0, 0), fill_color=LIGHT)
+    with page.table(
+        width=WIDTH, line_height=4.4, text_align="CENTER", headings_style=heading
+    ) as table:
         table.row(headers)
         for item in alternatives.itertuples():
             table.row(
