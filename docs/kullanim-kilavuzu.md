@@ -19,19 +19,29 @@ Kaliteyi seçin, değerleri girin, **Tahmin et** düğmesine basın.
 - **Tahmini ne etkiledi?** Modelin geçmişten öğrendiği ilişkidir. "C'yi artırırsam şu kadar artar" anlamına gelmez.
 - **Karşılaştırma için sakla:** sonraki tahminle farkı gösterir. Fark hata payından küçükse güvenilir sayılmaz.
 
+**Modelde olmayanlar:** çap, et kalınlığı ve çift çekim. Bu borularda hata gösterilenden büyük olabilir.
+
 ## 3. Hedefe göre ayar ara
 En az bir sınır girin. Uygulama yalnız o kalitede geçmişte **birlikte kaydedilmiş** ayarları sıralar.
-- **Aralık hedefte:** %90 aralığın tamamı hedefin içinde. En güvenli grup.
-- **Tahmin hedefte:** tahmin hedefte, ama aralık dışarı taşıyor.
+- **Hata payıyla birlikte hedefte:** %90 aralığın tamamı hedefin içinde. En güvenli grup.
+- **Yalnız tahmin hedefte:** aralık dışarı taşıyor, hedefi kaçırma riski var.
 - **Hedef dışı:** tahmin hedefi tutmuyor.
+- **Benzer kayıt yok:** bu kimyaya yakın kayıt yok, tahmin dayanaksız. Hep en sonda durur.
+
+Aynı durumdakilerde çok siparişte kullanılmış ayar üstte gelir; ilk satır en iyi ayar demek değildir. Uzama, doğrusallık
+ve ölçü toleransı hesaba katılmaz. Sç.Def ve makine ürün ölçüsüne bağlı olabilir.
 
 Bunlar onaylı üretim sınırı değildir. Seçimden önce üretim ve kalite birimi onayı gerekir.
 
 ## 4. Dosya kontrolü
 **Boş şablonu indir** ile gelen sütun adlarını ve sırasını kullanın. Satırın Excel numarası, önemi ve nedeni listelenir.
 - **Hata:** eksik, okunamayan veya fiziksel olarak imkânsız değer (örneğin Akma ≥ Çekme).
-- **Uyarı:** geçmiş kayıtlarda görülmemiş değer, makine veya birleşim. Yanlış demek değildir.
-- **Bilgi:** tekrar test, sıfır element, tahmin aralığı dışında ölçüm.
+- **Uyarı:** geçmiş kayıtlarda görülmemiş girdi, makine, dayanım veya Akma/Çekme oranı; tahminden hata payının iki
+  katından uzak ölçüm. Yanlış demek değildir: yeni siparişlerdeki doğru kayıtların yaklaşık %16'sı da uyarı alır.
+- **Bilgi:** tekrar test, sıfır element, tahmin aralığının biraz dışında ölçüm.
+
+Birim hatası veya yer değiştirmiş Çekme/Akma gibi büyük hatalar yakalanır. Küçük yazım hataları çoğunlukla fark edilmez
+(deney 0008).
 
 ## 5. Dil modeliyle yorum (isteğe bağlı)
 Ollama ve `qwen2.5:7b` (veya `3b`) kuruluysa metin akıcı biçimde yeniden yazılır. Yanıt denetimden geçmezse veya Ollama

@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -6,9 +8,11 @@ from conftest import graded_records
 from steelpipe.data.contract import PROJECT_ROOT, DataError
 from steelpipe.data.groups import group_ids
 from steelpipe.evaluation import tuning
+from steelpipe.evaluation.experiment import prediction_matrix
 from steelpipe.evaluation.splits import build_manifest, iter_splits
 from steelpipe.features.build import FeatureSpec, build_features
 from steelpipe.models import bundle as bundles
+from steelpipe.models.intervals import measured_coverage
 from steelpipe.models.registry import MODELS, make_model
 
 SPEC = FeatureSpec()
@@ -58,6 +62,25 @@ def test_every_family_is_tuned_and_never_worse_than_its_start_inside(data, famil
     np.testing.assert_array_equal(model.predict(features), same.predict(features))
 
 
+def test_inner_folds_never_train_on_a_group_they_predict(data, monkeypatch):
+    dataset, groups, _ = data
+    frame, predicted = dataset.frame, []
+
+    class Spy:
+        def fit(self, features, target):
+            self.seen = set(groups.loc[features.index])
+            return self
+
+        def predict(self, features):
+            assert self.seen.isdisjoint(groups.loc[features.index])
+            predicted.extend(features.index)
+            return np.zeros(len(features))
+
+    monkeypatch.setattr(tuning, "make_model", lambda *_: Spy())
+    tuning.tune_family("ridge", frame, groups, "uts", trials=1, inner_folds=3, seed=1)
+    assert sorted(predicted) == sorted(frame.index)
+
+
 def test_starting_points_equal_the_untuned_models(data):
     frame = data[0].frame
     features = build_features(frame, SPEC)
@@ -102,7 +125,18 @@ def test_nested_run_reports_the_procedure_and_serves_its_final_choice(data, cont
     info = bundles.train_bundle(config, dataset, tmp_path / "bundle", tmp_path)
     assert info["models"]["ys"] == record["final"]["ys"]["choice"]
     assert info["metrics"]["ys"]["mae"] == record["summary"]["ys"]["models"]["selected"]["mae"]
+    for target in ("uts", "ys"):  # coverage belongs to the right target and folds
+        rows = found[(found["target"] == target) & (found["model"] == "selected")]
+        truth = dataset.frame[target].to_numpy()
+        error = np.abs(prediction_matrix(found, target, "selected") - truth)
+        folds = np.empty(error.shape, dtype=int)
+        folds[rows["repeat"], rows["position"]] = rows["fold"]
+        assert info["coverage"][target] == measured_coverage(error, folds, dataset.frame["grade"])
     bundles.load_bundle(tmp_path / "bundle")
+    path = tmp_path / "bundle" / "bundle.json"
+    path.write_text(json.dumps(info | {"format": bundles.BUNDLE_FORMAT - 1}), encoding="utf-8")
+    with pytest.raises(DataError, match="another version of this program"):
+        bundles.load_bundle(tmp_path / "bundle")
     named = config.model_copy(update={"models": {"uts": "ridge", "ys": "ridge"}})
     with pytest.raises(DataError, match="only supports the model name 'selected'"):
         bundles.train_bundle(named, dataset, tmp_path / "bundle", tmp_path)

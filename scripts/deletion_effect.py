@@ -77,7 +77,8 @@ def warning_matrix(frame, groups, manifest) -> np.ndarray:
 
     def one(split):
         profile = ReferenceProfile().fit(frame.iloc[split.train], groups.iloc[split.train])
-        findings = profile.check(frame.iloc[split.test])
+        # Without the measured strength: a rule that reads it would make the result circular.
+        findings = profile.check(frame.iloc[split.test].drop(columns=["uts", "ys"]))
         rows = {f.row_id for f in findings if f.code not in ("isolated_record",)}
         return split, frame.index[split.test].astype(str).isin(rows)
 

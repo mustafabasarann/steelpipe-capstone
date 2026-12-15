@@ -1,27 +1,27 @@
 # Durum
 
 **Güncelleme:** 2026-12-15
-**Faz:** Phase 1, 2 ve 3 tamamlandı. Tek sayfalık tahmin ekranı geçici modelle çalışıyor.
+**Faz:** Phase 1–7'nin zorunlu işleri bitti. Final modeller **kullanıcı onayı bekliyor**; uygulama "Geçici model" gösteriyor.
 
-## Bugünkü sonuç (deney 0002, yeni siparişe genelleme)
-| Hedef | En iyi | MAE | RMSE | R² | Sunum hedefi |
-|---|---|---|---|---|---|
-| Çekme | XGBoost | 14.0 | 19.4 | 0.91 | Tutuyor |
-| Akma | Ridge | 26.3 | 36.1 | 0.72 | Tutmuyor |
+## Bugünkü sonuç (deney 0005, seçim yordamının tamamı, yeni siparişe genelleme)
+| Hedef | MAE | RMSE | R² | Sunum hedefi (R² ≥ 0.85, RMSE ≤ 30) |
+|---|---|---|---|---|
+| Çekme | 14.3 [12.6, 16.4] | 19.7 | 0.91 | Tutuyor |
+| Akma | 26.6 [23.1, 30.5] | 36.9 | 0.71 | Tutmuyor |
 
-Akma'da Ridge, kalite ortalamasından RMSE'de açıkça (4.1 MPa), MAE'de sınırda (1.8 MPa) daha iyi.
-Geçici modeller: Çekme XGBoost, Akma Ridge (karar 0008).
+**Final adayları** (yalnız iç katlarla, karar 0008): Çekme XGBoost, Akma Ridge.
+**Akma için uyarı:** altı ailenin iç hatası neredeyse eşit; en yeni siparişlerde Ridge en kötüsüydü (23.2, ağaç modelleri
+18.6–18.8). Sonuç görüldükten sonra seçim değiştirilmedi (deney 0006). Raporda yazılmalı.
 
-## Sıradaki iş: Phase 4, model geliştirme
-1. Beklentileri deney kaydına önceden yaz.
-2. Ceq (yok / IIW / firma) ve kalite adı (var / yok) karşılaştırması.
-3. MLP ve iç içe Optuna ayarı (iç katlar `grouped_folds` ile; dış kat ayarlamaya girmez).
-4. Gruplu conformal aralık; kapsama kalite bazında ölçülür. SHAP tekrarlar üzerinden.
-5. Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test.
-6. İki denetçi, ardından final model için **kullanıcı onayı**.
+## Sıradaki iş
+1. Final modeller için onay. Onaydan sonra `configs/model.toml` içinde `status = "final"` ve yeniden `train`.
+2. Rapor için doğrulanmış tablo ve şekiller (metni öğrenciler yazar).
+3. Demo senaryosu ve yedeği; internet kapalıyken deneme.
+4. Firmaya sorular: `docs/open_questions.md` (çift çekim, ölçü, teslim durumu öncelikli).
 
 ## Bilinmesi gerekenler
-- Deney çıktıları ve model `artifacts/` altında, git dışında. Yeni makinede: `data.local.toml` oluştur, iki deneyi çalıştır, `train`.
+- Deney çıktıları ve model `artifacts/` altında, git dışında. Yeni makinede: `docs/kullanim-kilavuzu.md`.
+- Ekran görüntüsü ve deneme için demo modeli kullan (`start.ps1 -Demo`); firma ayarlarını gösterme.
 - Akma R² tavanı mevcut girdilerle yaklaşık 0.87 (tahmin).
 
 ## Takvim

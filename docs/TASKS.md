@@ -24,40 +24,43 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Tek sayfalık tahmin ekranı
 
 ## Phase 4: Model geliştirme (25 Aralık)
-- [ ] İç içe Optuna ayarı, MLP
-- [ ] Ceq ve kalite adı karşılaştırması
-- [ ] Conformal aralık, SHAP
-- [ ] Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test
+- [x] İç içe Optuna ayarı, MLP
+- [x] Ceq ve kalite adı karşılaştırması
+- [x] Conformal aralık, SHAP
+- [x] Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test
 - [ ] İsteğe bağlı: CNN-LSTM, kümeleme
 - [ ] **Kullanıcı onayı:** final modeller
 
 ## Phase 5: Anomali (27 Aralık)
-- [ ] Fizik ve aralık kuralları, kalite–kimya tutarlılığı, Isolation Forest, düşük destek uyarısı
-- [ ] Yeni dosyalarda yazım farkı olan kalite adları ve yer tutucu sipariş no ("-") uyarısı
-- [ ] Silme etkisi deneyi (yalnız eğitim katı)
+- [x] Fizik ve aralık kuralları, kalite–kimya tutarlılığı, Isolation Forest, düşük destek uyarısı
+- [x] Yeni dosyalarda yazım farkı olan kalite adları ve yer tutucu sipariş no ("-") uyarısı
+- [x] Silme etkisi deneyi (yalnız eğitim katı)
 
 ## Phase 6: Ters arama (29 Aralık)
-- [ ] Kısıtlı ızgara arama, reçete karşılaştırma
-- [ ] Girdilerin birlikte gözlenip gözlenmediği kontrolü (şu an tek tek bakılıyor)
-- [ ] Sıcaklığı güvenilir ayar kolu gibi sunma (deney 0002)
+- [x] Kaydedilmiş ayarlarda arama, reçete karşılaştırma
+- [x] Girdilerin birlikte gözlenip gözlenmediği kontrolü
+- [x] Sıcaklığı güvenilir ayar kolu gibi sunma (deney 0002)
 
 ## Phase 7: Arayüz, NLP, rapor (2 Ocak; 3 Ocak özellik dondurma)
-- [ ] Veri kontrolü, tahmin, ters arama, model güveni ekranları
-- [ ] Şablon yorum ve Ollama katmanı
-- [ ] Türkçe A4 PDF
+- [x] Veri kontrolü, tahmin, ters arama, model güveni ekranları
+- [x] Şablon yorum ve Ollama katmanı
+- [x] Türkçe A4 PDF
 
 ## Phase 8: Kabul ve teslim (kod 5 Ocak, rapor 10 Ocak)
-- [ ] Temiz kurulum denemesi, kılavuz, bağımsız denetim, demo yedeği
+- [x] Temiz kurulum denemesi, kılavuz
+- [ ] Bağımsız denetim (üretim tamam, model doğrulama sürüyor)
+- [ ] Demo senaryosu ve yedeği
 - [ ] Rapor için doğrulanmış tablo ve şekiller (metni öğrenciler yazar)
 
 ## Final kabul listesi
-- [ ] Tek komutla kurulum ve başlatma, temiz ortamda denendi
+- [x] Tek komutla kurulum ve başlatma, temiz ortamda denendi
 - [ ] Testler ve ruff geçiyor, kritik denetim bulgusu yok
-- [ ] RF, XGB, LGBM, MLP aynı gruplu bölünmelerde karşılaştırıldı
-- [ ] R² ≥ 0.85 ve RMSE ≤ 30 sonucu tutsa da tutmasa da raporlandı
-- [ ] Kalite bazında hata ve n, aralık kapsaması verildi
-- [ ] Tanımlı fiziksel tutarsızlıkların tamamı yakalanıyor
-- [ ] Ters arama destek dışına çıkmıyor
-- [ ] Yanıt ≤ 5 sn; internet ve Ollama olmadan çalışıyor
+- [x] RF, XGB, LGBM, MLP aynı gruplu bölünmelerde karşılaştırıldı
+- [x] R² ≥ 0.85 ve RMSE ≤ 30 sonucu tutsa da tutmasa da raporlandı
+- [x] Kalite bazında hata ve n, aralık kapsaması verildi
+- [x] Tanımlı fiziksel tutarsızlıkların tamamı yakalanıyor
+- [x] Ters arama destek dışına çıkmıyor
+- [x] Yanıt ≤ 5 sn; Ollama olmadan çalışıyor
+- [ ] İnternet bağlantısı kapalıyken denendi
 - [ ] Rapordaki her sayı bir deney kaydına bağlı
-- [ ] Git geçmişinde firma verisi yok
+- [x] Git geçmişinde firma verisi yok

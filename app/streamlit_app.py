@@ -436,7 +436,10 @@ def trust_screen(predictor) -> None:
             st.plotly_chart(
                 bars(largest, signed=False), config={"displayModeBar": False}, key=f"imp-{name}"
             )
-    st.info(MISSING_INPUTS)
+    st.info(
+        f"{MISSING_INPUTS} Ölçülen kapsama olağan yeni siparişler içindir. Kimyası hiç "
+        "kaydedilmemiş dökümlerde gerçek değer aralığın dışına daha sık çıkar."
+    )
     st.caption(
         f"Deney {info['experiment']}, veri {info['data_sha256'][:8]}. Rastgele bölünmeyle alınan "
         "eski sonuçlar daha iyi görünür, çünkü test kayıtlarının çoğunun siparişi eğitimde de "

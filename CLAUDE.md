@@ -43,11 +43,14 @@ $py = "$env:USERPROFILE\.venvs\steelpipe\Scripts\python.exe"
 & $py -m steelpipe data-splits         # dondurulmuş bölünmeler
 & $py -m steelpipe experiment <toml>   # deneyi bir kez çalıştırır
 & $py -m steelpipe compare <deney>     # model çiftleri
+& $py -m steelpipe tune configs/experiment/nested_tuning.toml   # iç içe ayarlama, ~35 dk
 & $py -m steelpipe train               # configs/model.toml -> artifacts/models/current
 & $py -m streamlit run app/streamlit_app.py
+& $py scripts/demo_bundle.py           # yapay veriyle demo modeli
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Demo   # demo ekranı, firma verisi yok
 ```
 
-Yeni makinede kurulum: `python -m venv <yol>`, `pip install -e ".[dev]"`, `git config core.hooksPath .githooks`.
+Yeni makinede kurulum: `scripts\setup.ps1`. Ekran görüntüsü ve arama ekranı denemesi demo modeliyle yapılır.
 Birebir sürümler `requirements.lock.txt` içinde.
 
 ## Yapı

@@ -34,6 +34,8 @@ from steelpipe.recipe.search import recorded_settings
 
 MODEL_CONFIG = PROJECT_ROOT / "configs" / "model.toml"
 BUNDLE_DIR = PROJECT_ROOT / "artifacts" / "models" / "current"
+# Raise this when the stored objects change (ReferenceProfile, settings, info keys).
+BUNDLE_FORMAT = 2
 # A pickled model is only reliable with the library versions that created it.
 PINNED_LIBRARIES = ("python", "numpy", "pandas", "scikit-learn", "xgboost", "lightgbm")
 
@@ -128,6 +130,7 @@ def train_bundle(
     }
     joblib.dump(stored, folder / "models.joblib")
     info = {
+        "format": BUNDLE_FORMAT,
         "status": config.status,
         "experiment": config.experiment,
         "evaluated_as": config.models,
@@ -188,6 +191,8 @@ def load_bundle(folder: Path = BUNDLE_DIR) -> Bundle:
     if not (folder / "bundle.json").is_file():
         raise DataError("no trained model found; run: python -m steelpipe train")
     info = json.loads((folder / "bundle.json").read_text(encoding="utf-8"))
+    if info.get("format") != BUNDLE_FORMAT:
+        raise DataError("the model was made with another version of this program; train again")
     # The check precedes unpickling, which would otherwise execute an altered file.
     if sha256((folder / "models.joblib").read_bytes()).hexdigest() != info["models_sha256"]:
         raise DataError("the model file does not match its description; train again")
