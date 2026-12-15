@@ -18,7 +18,8 @@
 4. Akma'da seçilen aile katlar arasında değişir; modeller birbirine yakın.
 
 ## Sonuç
-Commit `9d701ef`, 2097 sn, 612 ayarlama. Kayıttaki `git_dirty` işareti, koşu sırasında yazılan yeni dosyalardan gelir;
+Commit `9d701ef`, 2097 sn, 510 arama ve 102 ayarsız kalite ortalaması. Kayıttaki `git_dirty` işareti, koşu başlarken
+commit edilmemiş iki yeni dosyadan gelir (`intervals.py`, `sensitivity.py`; bu deney onları kullanmaz);
 ayarlama, model, özellik ve bölünme kodu bu commit'ten sonra değişmedi (git farkıyla doğrulandı).
 
 Dış katlarda hata (MPa, %95 grup bootstrap aralığı):
@@ -56,5 +57,9 @@ yordamdan ayırt edilemiyor.
 4. Tuttu: Akma'da beş ayrı aile seçildi.
 
 ## Yorum
-Ayarlama bu veride hatayı düşürmüyor; sınırlayan şey model değil, veri ve ölçüm gürültüsü. Akma'da Ridge'in seçilmesi
-güçlü bir üstünlük değil: altı ailenin iç MAE'si 25.9–26.3 (kalite ortalaması 28.6) ile neredeyse eşit.
+Ayarlama bu veride hatayı düşürmüyor. Hata, tekrar testlerinin gürültüsünden hâlâ büyük: RMSE / gürültü Çekme'de 2.26,
+Akma'da 1.48. Eksik girdiler (çap, et kalınlığı, çift çekim) olası neden (INFERRED); ölçüm gürültüsü tek başına açıklamıyor. Akma'da Ridge'in seçilmesi
+güçlü bir üstünlük değil: beş ayarlı ailenin iç MAE'si 25.9–26.3 (kalite ortalaması 28.6) ile neredeyse eşit.
+
+**Düzeltme (2026-12-15, model denetimi).** Arama sayısı, `git_dirty` açıklaması ve gürültü yorumu düzeltildi; sayılar değişmedi.
+Final seçim tek tohumla yapıldı; tohuma bağlılığı deney 0009 ölçer.

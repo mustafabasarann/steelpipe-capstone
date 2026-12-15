@@ -56,6 +56,13 @@ def test_contributions_add_up_to_the_prediction(make_dataset, name):
     assert importance["furnace_speed"] == pytest.approx(0, abs=1e-6)  # constant input
 
 
+def test_direction_is_the_sign_of_the_relation():
+    inputs = pd.DataFrame({"c": [0.1, 0.2, 0.3], "furnace_speed": [20.0, 40.0, 60.0]})
+    table = pd.DataFrame({"c": [-5.0, 0.0, 5.0], "furnace_speed": [3.0, 0.0, -3.0]})
+    direction = importance_row(table, inputs).set_index("input")["direction"]
+    assert direction["c"] > 0 > direction["furnace_speed"]
+
+
 def test_chronological_split_keeps_the_newest_orders_and_removes_relatives(
     make_dataset, contract, records
 ):

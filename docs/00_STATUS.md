@@ -10,7 +10,7 @@
 | Akma | 26.6 [23.1, 30.5] | 36.9 | 0.71 | Tutmuyor |
 
 **Final adayları** (yalnız iç katlarla, karar 0008): Çekme XGBoost, Akma Ridge.
-**Akma için uyarı:** altı ailenin iç hatası neredeyse eşit; en yeni siparişlerde Ridge en kötüsüydü (23.2, ağaç modelleri
+**Akma için uyarı:** beş ayarlı ailenin iç hatası neredeyse eşit; en yeni siparişlerde Ridge en kötüsüydü (23.2, ağaç modelleri
 18.6–18.8). Sonuç görüldükten sonra seçim değiştirilmedi (deney 0006). Raporda yazılmalı.
 
 ## Sıradaki iş

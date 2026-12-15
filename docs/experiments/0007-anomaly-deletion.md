@@ -40,4 +40,5 @@ zor kayıtlar sınavdan çıkarılmıştır. Toplantılarda anlatılan iyileşme
 | Akma | 31.7 | 25.5 |
 
 ## Beklentiler
-Üçü de tuttu. Uyarılar bilgi taşıyor; otomatik silme gerekçesiz (karar 0006 geçerli).
+Üçü de tuttu. Uyarılar Çekme hatası için bilgi taşıyor; Akma'daki farkın çoğu, nadir kalitelerin daha sık uyarı almasından
+gelir (deney 0008: ana kalitelerde yalnız 1.3 MPa). Otomatik silme gerekçesiz (karar 0006 geçerli).

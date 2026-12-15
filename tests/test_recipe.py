@@ -52,6 +52,14 @@ def test_rank_goes_by_status_then_orders_and_puts_unseen_settings_last():
         rank(candidates, {"uts": OPEN, "ys": OPEN}, {"uts": 10, "ys": 50})
 
 
+def test_missed_settings_start_with_the_nearest_one():
+    candidates = pd.DataFrame(
+        {"uts": [600, 690, 650], "ys": [500, 600, 560], "orders": [9, 1, 4], "unseen": False}
+    )
+    ranked = rank(candidates, {"uts": Target(low=700), "ys": OPEN}, {"uts": 10, "ys": 50})
+    assert ranked["uts"].tolist() == [690, 650, 600]
+
+
 def test_target_knows_when_the_margin_cannot_fit():
     assert Target(600, 650).is_too_narrow(30)
     assert not Target(600, 660).is_too_narrow(30)

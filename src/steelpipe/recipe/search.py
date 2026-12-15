@@ -84,6 +84,7 @@ def rank(
 
     First by status, then by the number of orders behind the setting, then by room. Room alone
     would always put the strongest, most deformed pipe first when only a minimum is asked.
+    Settings that miss the target are ordered by room only: the nearest comes first.
     """
     if all(target.is_open for target in targets.values()):
         raise ValueError("En az bir hedef sınırı girin.")
@@ -96,10 +97,11 @@ def rank(
     )
     ranked = candidates.assign(room=room, status=status)
     ranked["place"] = ranked["status"].map(STATUSES.index)
+    ranked["support"] = ranked["orders"].where(ranked["status"] != MISSED, 0)
     return (
         ranked.sort_values(
-            ["place", "orders", "room"], ascending=[True, False, False], kind="stable"
+            ["place", "support", "room"], ascending=[True, False, False], kind="stable"
         )
-        .drop(columns="place")
+        .drop(columns=["place", "support"])
         .reset_index(drop=True)
     )

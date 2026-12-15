@@ -142,6 +142,20 @@ def test_nested_run_reports_the_procedure_and_serves_its_final_choice(data, cont
         bundles.train_bundle(named, dataset, tmp_path / "bundle", tmp_path)
 
 
+def test_served_choice_keeps_its_tuned_settings():
+    tuned = tuning.Choice("ridge", FeatureSpec(carbon_equivalent="iiw"), {"alpha": 6.4}, 25.9)
+    record = {"final": {"ys": {"choice": tuned.as_dict()}}}
+    served = bundles._choice("ys", "selected", record)
+    assert served == tuned
+    assert served.build(0)[-1].get_params()["alpha"] == 6.4
+
+
+def test_lightgbm_uses_the_tuned_subsample():
+    # LightGBM ignores `subsample` while `subsample_freq` is 0.
+    params = tuning.model_params("lightgbm", {"subsample": 0.6})
+    assert params == {"subsample": 0.6, "subsample_freq": 1}
+
+
 def test_committed_nested_config_uses_known_families():
     config = tuning.load_nested_config(PROJECT_ROOT / "configs/experiment/nested_tuning.toml")
     assert set(config.families) <= set(MODELS)
