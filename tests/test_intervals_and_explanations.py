@@ -5,7 +5,7 @@ from conftest import graded_records
 
 from steelpipe.data.contract import DataError
 from steelpipe.data.groups import group_ids
-from steelpipe.evaluation.sensitivity import chronological_split
+from steelpipe.evaluation.sensitivity import chronological_split, rolling_splits
 from steelpipe.explain.shap_report import contributions, importance_row
 from steelpipe.features.build import FeatureSpec, build_features
 from steelpipe.models.intervals import conformal_quantile, error_margins, measured_coverage
@@ -78,3 +78,21 @@ def test_chronological_split_keeps_the_newest_orders_and_removes_relatives(
     frame.loc[frame.index[0], "order_id"] = "unknown"
     with pytest.raises(DataError, match="year-serial"):
         chronological_split(frame, group_ids(frame, contract))
+
+
+def test_rolling_splits_only_learn_from_older_unrelated_orders(make_dataset, contract, records):
+    for number, record in enumerate(records):
+        record["order_id"] = f"{2020 + number // 20}-{100 + number // 2 % 10}"
+    for name in contract.inputs:  # the oldest record repeats the inputs of the newest order
+        records[0][name] = records[39][name]
+    frame = make_dataset(records).frame
+    groups = group_ids(frame, contract)
+    splits = rolling_splits(frame, groups, blocks=3, test_share=0.6)
+    assert [test.tolist() for _, test in splits] == [
+        list(range(16, 24)), list(range(24, 32)), list(range(32, 40)),
+    ]  # fmt: skip
+    for train, test in splits:
+        assert train.max() < test.min()
+        assert set(groups.iloc[train]).isdisjoint(groups.iloc[test])
+    assert 0 in splits[0][0]
+    assert 0 not in splits[2][0]
