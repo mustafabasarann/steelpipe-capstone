@@ -1,24 +1,22 @@
 # Durum
 
 **Güncelleme:** 2026-12-16
-**Faz:** Phase 1–7'nin zorunlu işleri bitti. Final modeller **kullanıcı onayı bekliyor**; uygulama "Geçici model" gösteriyor.
+**Faz:** Phase 1–7 bitti, final modeller uygulamada. Phase 8: rapor, prova ve teslim.
 
-## Bugünkü sonuç (deney 0005, seçim yordamının tamamı, yeni siparişe genelleme)
-| Hedef | MAE | RMSE | R² | Sunum hedefi (R² ≥ 0.85, RMSE ≤ 30) |
-|---|---|---|---|---|
-| Çekme | 14.3 [12.6, 16.4] | 19.7 | 0.91 | Tutuyor |
-| Akma | 26.6 [23.1, 30.5] | 36.9 | 0.71 | Tutmuyor |
+## Final sonuç (deney 0012, yeni siparişe genelleme)
+| Hedef | Model | MAE | RMSE | R² | Sunum hedefi (R² ≥ 0.85, RMSE ≤ 30) |
+|---|---|---|---|---|---|
+| Çekme | XGBoost | 14.0 [12.3, 16.0] | 19.4 | 0.91 | Tutuyor |
+| Akma | Ridge + XGBoost ortalaması | 25.5 [22.3, 29.3] | 35.5 | 0.73 | **Tutmuyor** |
 
-Uygulamadaki geçici modeller: Çekme ayarlanmış XGBoost, Akma Ridge.
-**Final önerisi:** iki hedefte de ayarlanmamış XGBoost (karar 0009). Olağan testte eşdeğer (14.0 / 26.3), yeni kimyada daha
-sağlam. Akma'da Ridge seçimi rastgele tohuma bağlı çıktı (deney 0009).
-**Zayıf nokta:** hiç görülmemiş dökümde %90 aralık tutmuyor (Çekme'de %66–77).
+Seçim, önceden yazılmış kuralla ve üç genelleme testiyle yapıldı (deney 0011, karar 0009).
+**Sınırlar:** bağımsız son test kümesi yok. %90 aralık hiç görülmemiş dökümde %74 (Çekme) ve %83 (Akma) kapsıyor.
 
 ## Sıradaki iş
-1. Final modeller için onay; onaydan sonraki adımlar karar 0009 içinde.
-2. Rapor için doğrulanmış tablo ve şekiller (metni öğrenciler yazar).
-3. Demo provası: `docs/demo-senaryosu.md`, internet kapalıyken ve ikinci bilgisayarda.
-4. Firmaya sorular: `docs/open_questions.md` (çift çekim, ölçü, teslim durumu öncelikli).
+1. Rapor metni, sunum ve video (öğrenciler). Tablo ve şekiller: `docs/rapor/`.
+2. Demo provası: `docs/demo-senaryosu.md`, internet kapalıyken ve ikinci bilgisayarda.
+3. Firmaya sorular: `docs/open_questions.md` (çift çekim, ölçü, teslim durumu öncelikli). Yeni sipariş verisi gelirse
+   modeller değiştirilmeden bir kez ölçülmeli; bu ilk gerçek bağımsız test olur.
 
 ## Bilinmesi gerekenler
 - Deney çıktıları ve model `artifacts/` altında, git dışında. Yeni makinede: `docs/kullanim-kilavuzu.md`.

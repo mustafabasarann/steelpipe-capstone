@@ -29,7 +29,7 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Conformal aralık, SHAP
 - [x] Duyarlılık: aynı kimyalı kayıtlar çıkarılınca hata; zamana göre ayrılmış ikincil test
 - [ ] İsteğe bağlı: CNN-LSTM, kümeleme
-- [ ] **Kullanıcı onayı:** final modeller
+- [x] Final modeller (karar kullanıcıdan devralındı, karar 0009)
 
 ## Phase 5: Anomali (27 Aralık)
 - [x] Fizik ve aralık kuralları, kalite–kimya tutarlılığı, Isolation Forest, düşük destek uyarısı
@@ -51,7 +51,8 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Bağımsız denetim: üretim ve model doğrulama; bulgular düzeltildi
 - [x] Demo senaryosu
 - [ ] Demo provası, ikinci bilgisayar ve ekran kaydı (öğrenciler)
-- [ ] Rapor için doğrulanmış tablo ve şekiller (metni öğrenciler yazar)
+- [x] Rapor için doğrulanmış tablo ve şekiller: `docs/rapor/`
+- [ ] Rapor metni, sunum ve video (öğrenciler)
 
 ## Final kabul listesi
 - [x] Tek komutla kurulum ve başlatma, temiz ortamda denendi

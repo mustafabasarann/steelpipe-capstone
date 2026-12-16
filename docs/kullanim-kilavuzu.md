@@ -7,7 +7,7 @@
    - **Hazır modeli kopyalamak:** çalışan bilgisayardaki `artifacts\models\current` klasörünü aynı yere kopyalayın.
      Kütüphane sürümleri aynı olmalı; kurulum betiği bunu sağlar.
    - **Baştan üretmek:** `configs\data.local.toml` içine Excel yolunu yazın, sonra sırayla
-     `python -m steelpipe tune configs/experiment/nested_tuning.toml` (yaklaşık 35 dakika) ve `python -m steelpipe train`.
+     `python -m steelpipe experiment configs/experiment/final_grouped.toml` (yaklaşık 1 dakika) ve `python -m steelpipe train`.
 4. `powershell -ExecutionPolicy Bypass -File scripts\start.ps1` ile açın. Yapay veriyle deneme: `-Demo`.
 
 `artifacts\models\current` firma kayıtlarından türetilmiştir. E-posta veya bulutla paylaşmayın.
@@ -18,6 +18,8 @@ Kaliteyi seçin, değerleri girin, **Tahmin et** düğmesine basın.
 - **Uyarı varsa** aralık geçerli olmayabilir. Önce uyarıyı inceleyin.
 - **Tahmini ne etkiledi?** Modelin geçmişten öğrendiği ilişkidir. "C'yi artırırsam şu kadar artar" anlamına gelmez.
 - **Karşılaştırma için sakla:** sonraki tahminle farkı gösterir. Fark hata payından küçükse güvenilir sayılmaz.
+
+**Hiç kaydedilmemiş kimya:** aralık bu durumda %90 değil, yaklaşık %75–85 tutar.
 
 **Modelde olmayanlar:** çap, et kalınlığı ve çift çekim. Bu borularda hata gösterilenden büyük olabilir.
 

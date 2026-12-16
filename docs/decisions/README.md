@@ -12,4 +12,4 @@ Her karar kısa tutulur: durum, karar, neden, sonuç. Kabul edilmiş karar silin
 | [0006](0006-anomalies-are-flags.md) | Anomali uyarıdır, silme değildir | Kabul |
 | [0007](0007-recipe-support.md) | Ters arama gözlenmiş destekle sınırlı | Kabul |
 | [0008](0008-model-selection-rule.md) | Seçim en düşük gruplu MAE ile, Phase 4'te yalnız iç katlarda; bootstrap 20.000 | Kabul, 0001'in seçim kuralının yerine geçer |
-| [0009](0009-final-models.md) | Final modeller: ayarlanmamış XGBoost (iki hedef) | **Öneri, onay bekliyor** |
+| [0009](0009-final-models.md) | Final modeller: Çekme XGBoost, Akma Ridge + XGBoost ortalaması | Kabul |

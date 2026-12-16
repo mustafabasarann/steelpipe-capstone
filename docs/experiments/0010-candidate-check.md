@@ -37,3 +37,5 @@ ezberleyen ayarları ödüllendiriyor (INFERRED). Olağan testte kazanç yok, ye
 
 **Sınır.** En büyük dört kimya grubu 288, 163, 88 ve 80 kayıt. Biri dışarıda kalınca model o bölgeyi hiç görmüyor; bu test
 günlük kullanımdan çok daha serttir. En yeni siparişler daha gerçekçidir ve orada fark küçüktür.
+
+**Sonrası.** Final seçim, önceden yazılmış çok testli bir kuralla deney 0011'de yapıldı (karar 0009).

@@ -46,6 +46,7 @@ $py = "$env:USERPROFILE\.venvs\steelpipe\Scripts\python.exe"
 & $py -m steelpipe tune configs/experiment/nested_tuning.toml   # iç içe ayarlama, ~35 dk
 & $py -m steelpipe train               # configs/model.toml -> artifacts/models/current
 & $py -m streamlit run app/streamlit_app.py
+& $py scripts/report_assets.py         # rapor tabloları ve şekilleri (docs/rapor)
 & $py scripts/demo_bundle.py           # yapay veriyle demo modeli
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Demo   # demo ekranı, firma verisi yok
 ```

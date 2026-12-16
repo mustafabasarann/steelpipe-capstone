@@ -389,7 +389,9 @@ def trust_screen(predictor) -> None:
         st.markdown(f"Kullanılan model: **{MODEL_NAMES.get(used, used)}**")
         for column, (label, value) in zip(st.columns(4), metrics, strict=True):
             column.metric(label, value)
-        if scores["r2"] >= 0.85 and scores["rmse"] <= 30:
+        if info["status"] == "demo":
+            st.info("Yapay veriyle hesaplandı. Bu sayılar proje sonucu değildir.")
+        elif scores["r2"] >= 0.85 and scores["rmse"] <= 30:
             st.success("Başlangıçta konan iki başarı hedefi de tutuyor.")
         else:
             st.warning(
