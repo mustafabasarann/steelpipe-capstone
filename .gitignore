@@ -1,27 +1,52 @@
-# Virtual environment
-.venv/
+# --- Confidential: company data, meetings, archive. Never commit. ---
+/_reference_archive/
+/data/
+/artifacts/
+configs/*.local.toml
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.parquet
+*.feather
+*.zip
+*.pdf
+*.docx
+*.pptx
+*.db
+*.sqlite
 
-# Python caches
+# --- Models and serialized objects ---
+*.joblib
+*.pkl
+*.pickle
+*.onnx
+*.pt
+*.pth
+
+# --- Secrets ---
+.env
+.env.*
+.streamlit/secrets.toml
+
+# --- Python ---
 __pycache__/
 *.py[cod]
-*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
 .pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
 
-# Generated model & metric artifacts (keep directory placeholders)
-artifacts/models/*
-artifacts/metrics/*
-!.gitkeep
-
-# Temporary Office lock files (raw data/raw/1505 Raporu.xlsx IS tracked in this private repo)
-~$*.xlsx
-~$*.docx
-~$*.pptx
-
-# OS / Packaging
+# --- Local tooling and OS ---
+.claude/settings.local.json
+logs/
+*.log
+Thumbs.db
 desktop.ini
 .DS_Store
-.dist/
-
-# Local AI agent folders
-.agents/
-.claude/

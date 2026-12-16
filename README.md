@@ -1,109 +1,27 @@
-# SteelPipe Capstone — Çelik Boru Mekanik Özellik Tahmini (Phase 1.2 + Streamlit MVP)
+# SteelPipe
 
-Soğuk çekim çelik boru üretiminde kimyasal bileşim ve proses parametrelerinden üretim sonrası **Çekme (`Çekme (Mpa)`)** ve **Akma (`Akma (Mpa)`)** dayanımlarını tahmin eden, veri sızıntısına karşı korumalı, tekrar üretilebilir makine öğrenmesi altyapısı ve erken aşama karar destek arayüzü.
+Soğuk çekilmiş çelik boruların Çekme ve Akma dayanımını (MPa) tahmin eden, tamamen yerelde çalışan karar destek
+uygulaması. GTÜ CSE 495/496 bitirme projesi, Muhammet Gökhan Özbek ve Mustafa Başaran.
 
-> **Mühendislik Sorumluluk Uyarısı:**  
-> Erken aşama mühendislik karar desteği içindir; fiziksel çekme/akma testlerinin yerine geçmez. Gözlenen fırın aralıkları firma onaylı işletme limiti değildir.
+## Ne yapar?
+- **Tahmin:** dayanım, %90 aralık, uyarılar, etkileyen girdiler, Türkçe yorum, A4 PDF, iki reçeteyi karşılaştırma.
+- **Hedefe göre ayar ara:** geçmişte birlikte kaydedilmiş proses ayarlarını hedefe göre sıralar.
+- **Dosya kontrolü:** Excel dosyasındaki hatalı ve olağan dışı kayıtları gösterir, hiçbir şeyi silmez.
+- **Model güveni:** yeni siparişlerdeki hata, aralık kapsaması, kalite bazlı sonuçlar.
 
-> **Gizlilik Notu (PRIVATE Repo):**  
-> Ham firma verisi (`data/raw/1505 Raporu.xlsx`) iki ekip üyesinin birebir aynı veri üzerinde çalışabilmesi için bu **PRIVATE** GitHub deposunda takip edilmektedir. Dosya **kesinlikle salt-okunurdur** ve bu depo **asla public yapılmamalıdır**.
-
----
-
-## Mevcut Durum (Phase 1.2 + Streamlit MVP)
-
-- **Veri Seti:** 833 gerçek firma kaydı, 19 ham sütun, 142 benzersiz `Sipariş`, 25 `Sac kalite` (`data/raw/1505 Raporu.xlsx` repoda hazır bulunur, ayrıca kopyalamanıza gerek yoktur).
-- **Özellik Mühendisliği:** IIW Karbon Eşdeğeri (`Ceq = C + Mn/6 + (Cr + Mo + V)/5 + (Ni + Cu)/15`) satır bazında ve veri sızıntısız hesaplanır (`12 sayısal + 3 kategorik = 15` model girdisi; `%60.98` eksik `Doğrultma Mak.` ve kimlik sütunları açıkça hariç tutulur).
-- **Doğrulama Protokolleri:** Aynı 833 kayıt üzerinde **5-Fold Random `KFold`** ve **`Sipariş` tabanlı 5-Fold `GroupKFold`** (`zero_group_overlap = True`) kıyaslanır; tüm ön işleme adımları yalnızca eğitim katlamalarına fit edilir.
-- **Modeller:** `Çekme (Mpa)` ve `Akma (Mpa)` için ayrı ayrı `DummyRegressor`, `Ridge`, `RandomForestRegressor`, `XGBRegressor` ve `LGBMRegressor` (`random_state = 42`).
-- **Anomali Tespiti:** `IsolationForest` ile şüpheli kayıtlar yalnızca bayraklanır ve skorlanır (`42 / 833`); **hiçbir kayıt otomatik silinmez**.
-- **Streamlit MVP (`app/streamlit_app.py`):** Yeniden model eğitimi yapmaz; yalnızca `artifacts/metrics/` ve `artifacts/models/` altındaki kayıtlı çıktıları okur.
-
----
-
-## Hızlı Kurulum (Windows PowerShell)
-
-`data/raw/1505 Raporu.xlsx` dosyası Private repoda zaten bulunduğu için ek veri kopyalama adımı gerekmez. Aşağıdaki komutları sırayla çalıştırın:
-
+## Kurulum ve başlatma (Windows, Python 3.13)
 ```powershell
-# 1. Private repoyu klonlayın ve klasöre girin
-git clone <PRIVATE_REPO_URL>
-cd steel_pipe_proje
-
-# 2. Sanal ortamı oluşturun ve etkinleştirin
-python -m venv .venv
-.\.venv\Scripts\activate
-
-# 3. Bağımlılıkları kurun
-pip install -r requirements.txt
-
-# 4. Değerlendirme, anomali taraması ve final modelleri üretin (artifacts/ çıktıları)
-python -m src.steelpipe.cli run-all
-
-# 5. Test paketini doğrulayın
-pytest -v
-
-# 6. Streamlit karar destek arayüzünü başlatın
-streamlit run app/streamlit_app.py
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
-
----
-
-## Proje Yapısı
-
-```text
-steel_pipe_proje/
-├── AGENTS.md                  # Antigravity & Codex ortak proje anayasası ve sözleşmeler
-├── README.md                  # Kurulum, çalıştırma ve ekip çalışma rehberi
-├── .gitattributes             # CRLF/LF satır sonu koruması ve binary dosya kuralları
-├── .gitignore                 # .venv/, önbellek ve üretilen artifacts/* hariç tutma
-├── requirements.txt           # Python bağımlılıkları
-├── data/
-│   └── raw/
-│       └── 1505 Raporu.xlsx   # Salt-okunur firma verisi (Private repoda takip edilir)
-├── src/
-│   └── steelpipe/
-│       ├── __init__.py
-│       ├── config.py          # Göreceli yollar, şema sabitleri, IIW Ceq tanımı
-│       ├── data_loader.py     # Salt-okunur Excel okuma & şema doğrulama
-│       ├── features.py        # Veri sızıntısız IIW Ceq hesaplama
-│       ├── preprocessing.py   # Eğitim katlamasına fit edilen ColumnTransformer
-│       ├── models.py          # Model tanımları ve joblib kaydetme/yükleme
-│       ├── evaluation.py      # Random KFold vs Sipariş GroupKFold & grade MAE
-│       ├── anomaly.py         # Silmesiz Isolation Forest bayraklama
-│       └── cli.py             # `python -m src.steelpipe.cli run-all`
-├── app/
-│   └── streamlit_app.py       # 4 sekmeli salt-okunur Streamlit MVP arayüzü
-├── tests/
-│   └── test_pipeline.py       # Şema, Ceq, sızıntısızlık, anomali ve model testleri
-└── artifacts/                 # Üretilen metrik ve model çıktıları (.gitkeep hariç git dışı)
-    ├── metrics/.gitkeep
-    └── models/.gitkeep
-```
-
----
-
-## Ekip Paralel Çalışma & Branch Akışı
-
-Tüm kurallar, kırılmaması gereken sözleşmeler ve tamamlanma kapısı kök dizindeki **[AGENTS.md](AGENTS.md)** dosyasında tanımlıdır. Hem **Google Antigravity** (Mustafa) hem **OpenAI Codex** (Gökhan) aynı `AGENTS.md` anayasasına uyar.
-
-| Ekip Üyesi | Araç | Branch Öneki | Birincil Modül Sahipliği |
-| :--- | :--- | :--- | :--- |
-| **Mustafa** | Google Antigravity | `mustafa/*` | `src/steelpipe/data_loader.py`, `src/steelpipe/anomaly.py`, `app/streamlit_app.py` |
-| **Gökhan** | OpenAI Codex | `gokhan/*` | `src/steelpipe/features.py`, `src/steelpipe/models.py`, `src/steelpipe/evaluation.py` |
-
-- **Ortak dosyalar** (`config.py`, `preprocessing.py`, `cli.py`, `requirements.txt`, `AGENTS.md`, `tests/`) yalnızca ekip bilgilendirmesi ve PR incelemesiyle değiştirilir.
-- **`main` dalına doğrudan commit/push yasaktır.** Her görev kendi dalında geliştirilir ve Pull Request ile birleştirilir:
-
 ```powershell
-# Yeni görev dalı açma örnekleri
-git checkout -b mustafa/streamlit-enhancements
-# veya
-git checkout -b gokhan/yield-feature-experiments
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
+Firma verisi olmadan, yapay veriyle denemek için `start.ps1 -Demo`.
 
-- **Definition of Done (PR öncesi zorunlu kapı):** Her PR öncesinde `.venv` içinde aşağıdaki iki komut çalıştırılıp tamamının geçtiği doğrulanmalıdır:
-  ```powershell
-  python -m src.steelpipe.cli run-all
-  pytest -v
-  ```
+Kullanım: [docs/kullanim-kilavuzu.md](docs/kullanim-kilavuzu.md). Durum: [docs/00_STATUS.md](docs/00_STATUS.md).
+Sonuçların kaynağı: [docs/experiments/](docs/experiments/README.md).
+
+## Gizlilik
+Firma verisi, modeller ve deney çıktıları güncel sürümde yoktur. **Depo özel kalmalı:** ilk sürümün commit geçmişinde firma
+Excel'i bulunur. Uygulama internete çıkmaz; dil modeli yalnız bu bilgisayardaki
+Ollama'dır ve isteğe bağlıdır.

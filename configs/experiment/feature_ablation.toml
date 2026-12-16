@@ -1,0 +1,28 @@
+name = "0004-feature-ablation"
+purpose = "Effect of the carbon equivalent formula and of the grade name with untuned models"
+scheme = "grouped"
+models = ["ridge", "xgboost", "mlp"]
+
+[[features]]
+carbon_equivalent = "iiw"
+use_grade = true
+
+[[features]]
+carbon_equivalent = "company"
+use_grade = true
+
+[[features]]
+carbon_equivalent = "none"
+use_grade = true
+
+[[features]]
+carbon_equivalent = "iiw"
+use_grade = false
+
+[[features]]
+carbon_equivalent = "company"
+use_grade = false
+
+[[features]]
+carbon_equivalent = "none"
+use_grade = false

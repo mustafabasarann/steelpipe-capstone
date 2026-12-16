@@ -1,0 +1,7 @@
+# Models served by the application, chosen separately per target (docs/decisions/0009-final-models.md).
+status = "final"
+experiment = "0012-final-grouped"
+
+[models]
+uts = "xgboost"
+ys = "ridge_xgboost_average"

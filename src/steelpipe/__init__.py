@@ -1,6 +1,3 @@
-"""SteelPipe Capstone Phase 1.2 core ML package."""
+"""SteelPipe: decision support for cold-drawn steel pipe strength."""
 
-from __future__ import annotations
-
-__all__ = ["__version__"]
 __version__ = "0.1.0"

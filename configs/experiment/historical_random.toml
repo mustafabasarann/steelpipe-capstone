@@ -1,0 +1,8 @@
+name = "0003-historical-random"
+purpose = "Reproduce the archived 100 random 80/20 runs; not evidence for new orders"
+scheme = "random"
+models = ["mean", "grade_mean", "ridge", "random_forest", "lightgbm", "xgboost"]
+
+[features]
+carbon_equivalent = "iiw"
+use_grade = true

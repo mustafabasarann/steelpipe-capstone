@@ -1,0 +1,8 @@
+name = "0012-final-grouped"
+purpose = "All untuned models and the final average on the frozen grouped splits"
+scheme = "grouped"
+models = ["mean", "grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp", "ridge_xgboost_average"]
+
+[features]
+carbon_equivalent = "iiw"
+use_grade = true

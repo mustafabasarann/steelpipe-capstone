@@ -1,171 +1,188 @@
-"""Command-line interface for running the SteelPipe Phase 1.2 ML pipeline.
-
-Usage:
-    python -m src.steelpipe.cli run-all
-"""
+"""Command line entry point. Commands on company data print aggregates only."""
 
 from __future__ import annotations
 
 import argparse
-import json
+import sys
+from collections.abc import Sequence
+from hashlib import sha256
 from pathlib import Path
-from typing import Any
 
-from .anomaly import detect_anomalies, save_anomalies
-from .config import (
-    ARTIFACTS_DIR,
-    DEFAULT_ANOMALY_CONTAMINATION,
-    N_SPLITS,
-    RANDOM_STATE,
-    to_relative_path,
+import numpy as np
+
+from steelpipe import __version__
+from steelpipe.data.contract import DataError, load_contract
+from steelpipe.data.groups import group_ids, identical_input_ids
+from steelpipe.data.loader import load_company
+from steelpipe.data.quality import quality_flags
+from steelpipe.environment import runtime_versions
+from steelpipe.evaluation.experiment import (
+    COMPARISON_DRAWS,
+    compare_models,
+    load_config,
+    load_predictions,
+    run_experiment,
 )
-from .data_loader import load_validated_data
-from .evaluation import evaluate_models, save_evaluation_artifacts
-from .models import train_and_save_final_models
+from steelpipe.evaluation.splits import (
+    SPLITS_PATH,
+    build_manifest,
+    iter_splits,
+    load_manifest,
+    write_manifest,
+)
+from steelpipe.evaluation.tuning import load_nested_config, run_nested
+from steelpipe.models.bundle import load_model_config, train_bundle
 
 
-def run_all(
-    data_path: Path | None = None,
-    artifacts_dir: Path | None = None,
-    contamination: float = DEFAULT_ANOMALY_CONTAMINATION,
-    n_splits: int = N_SPLITS,
-    random_state: int = RANDOM_STATE,
-) -> dict[str, Any]:
-    """Execute validation, CV evaluation, anomaly flagging, and final model export."""
-    base_artifacts = artifacts_dir if artifacts_dir is not None else ARTIFACTS_DIR
-    metrics_dir = base_artifacts / "metrics"
-    models_dir = base_artifacts / "models"
-    metrics_dir.mkdir(parents=True, exist_ok=True)
-    models_dir.mkdir(parents=True, exist_ok=True)
+def _env(_: argparse.Namespace) -> int:
+    versions = runtime_versions()
+    for name, found in versions.items():
+        print(f"{name:<14}{found or 'MISSING'}")
+    return 0 if all(versions.values()) else 1
 
-    # 1. Load & validate raw Excel data (read-only)
-    df, report = load_validated_data(path=data_path, strict=True)
-    schema_report_path = metrics_dir / "schema_report.json"
-    schema_report_path.write_text(
-        json.dumps(report.to_dict(), indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
 
-    # 2. Evaluate all models under Random KFold and Sipariş GroupKFold
-    eval_result = evaluate_models(
-        df=df,
-        validation_report=report,
-        n_splits=n_splits,
-        random_state=random_state,
-    )
-    eval_paths = save_evaluation_artifacts(eval_result, metrics_dir=metrics_dir)
+def _data_check(_: argparse.Namespace) -> int:
+    contract = load_contract()
+    dataset = load_company(contract)
+    frame, groups = dataset.frame, group_ids(dataset.frame, contract)
+    repeats = identical_input_ids(frame, contract).value_counts()
+    print(f"records        {len(frame)}")
+    print(f"orders         {frame['order_id'].nunique()}")
+    print(f"grades         {frame['grade'].nunique()}")
+    print(f"groups         {groups.nunique()} (largest {groups.value_counts().max()})")
+    print(f"repeat inputs  {(repeats > 1).sum()} sets, {repeats[repeats > 1].sum()} records")
+    flags = quality_flags(dataset, contract)
+    counts = flags.groupby(["severity", "code"])["row_id"].nunique()
+    print("flagged records:" if len(counts) else "flagged records: none")
+    for (severity, code), count in counts.items():
+        print(f"  {severity:<6}{code:<26}{count}")
+    return 1 if (flags["severity"] == "error").any() else 0
 
-    # 3. Flag & score anomalies without deleting any records
-    anomalies_df = detect_anomalies(
-        df=df,
-        contamination=contamination,
-        random_state=random_state,
-    )
-    anomalies_path = save_anomalies(
-        anomalies_df,
-        output_path=metrics_dir / "anomalies.csv",
-    )
 
-    # 4. Train and save final XGBoost models (Tensile & Yield)
-    model_paths = train_and_save_final_models(
-        df=df,
-        models_dir=models_dir,
-        random_state=random_state,
-    )
+def _data_splits(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    dataset = load_company(contract)
+    frame, groups = dataset.frame, group_ids(dataset.frame, contract)
+    if args.create:
+        write_manifest(build_manifest(groups, frame["grade"], dataset.sha256))
+        print(
+            f"created; freeze with SPLITS_SHA256 = {sha256(SPLITS_PATH.read_bytes()).hexdigest()}"
+        )
+        return 0
+    manifest = load_manifest(groups, dataset.sha256)
+    inputs = identical_input_ids(frame, contract).to_numpy()
+    orders, grades = frame["order_id"].to_numpy(), frame["grade"].to_numpy()
+    print(f"{SPLITS_PATH.name}: {manifest['records']} records, {manifest['groups']} groups")
+    for scheme in ("grouped", "random"):
+        splits = list(iter_splits(manifest, scheme))
+        sizes = [len(split.test) for split in splits]
+        print(f"{scheme}: {len(splits)} splits, test size {min(sizes)}-{max(sizes)}")
+        for label, key in (("order", orders), ("inputs", inputs), ("grade", grades)):
+            seen = [np.isin(key[split.test], key[split.train]).mean() for split in splits]
+            print(f"  test records whose {label} is also in training: {np.mean(seen):.1%}")
+    return 0
 
-    n_anomalies = int(anomalies_df["anomaly_flag"].sum())
-    print("=== SteelPipe Phase 1.2 Pipeline Summary ===")
-    print(
-        f"Source: {report.source_path} | Sheet: {report.sheet_name} "
-        f"| Header row index: {report.header_row_index}"
-    )
-    print(
-        f"Shape: {report.n_rows} rows x {report.n_columns} cols | "
-        f"Unique Sipariş: {report.n_unique_orders} | Unique Sac kalite: {report.n_unique_grades}"
-    )
-    print(
-        f"Doğrultma Mak. missing: {report.straightening_missing_count}/{report.n_rows} "
-        f"({report.straightening_missing_rate * 100:.2f}%) [excluded from model inputs]"
-    )
-    print(f"Akma >= Çekme violations: {report.yield_ge_tensile_count}")
-    print(
-        f"Anomaly scan: {n_anomalies}/{len(anomalies_df)} flagged "
-        f"(0 records deleted -> {to_relative_path(anomalies_path)})"
-    )
-    print("\n--- Cross-Validation Comparison (Random KFold vs Sipariş GroupKFold) ---")
-    print(eval_result.cv_summary_df.to_string(index=False))
-    print("\n--- Top Steel Grades Error Table (XGBoost, GroupKFold OOF) ---")
-    print(eval_result.grade_errors_df.to_string(index=False))
-    print("\n--- Saved Artifacts ---")
-    for label, path in [
-        ("schema_report", schema_report_path),
-        *eval_paths.items(),
-        ("anomalies_csv", anomalies_path),
-        *[(f"model_{k}", v) for k, v in model_paths.items()],
-    ]:
-        print(f"  {label}: {to_relative_path(path)}")
 
-    return {
-        "schema_report": report.to_dict(),
-        "cv_summary": eval_result.cv_summary_df,
-        "grade_errors": eval_result.grade_errors_df,
-        "n_anomalies": n_anomalies,
-        "artifact_paths": {
-            "schema_report_json": schema_report_path,
-            **eval_paths,
-            "anomalies_csv": anomalies_path,
-            **model_paths,
-        },
-    }
+def _experiment(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    config = load_config(args.config)
+    dataset = load_company(contract)
+    manifest = load_manifest(group_ids(dataset.frame, contract), dataset.sha256)
+    record = run_experiment(config, dataset, contract, manifest)
+    _print_summary(config.name, record)
+    return 0
+
+
+def _print_summary(name: str, record: dict) -> None:
+    print(f"{name}: {record['seconds']} s")
+    for target, result in record["summary"].items():
+        print(f"\n{target:<30}{'MAE':>16}{'RMSE':>16}{'R2':>16}")
+        for model, values in result["models"].items() if "models" in result else result.items():
+            if "interval_95" in values:
+                cells = [
+                    f"{values[m]:.{d}f} [{values['interval_95'][m][0]:.{d}f},"
+                    f"{values['interval_95'][m][1]:.{d}f}]"
+                    for m, d in (("mae", 1), ("rmse", 1), ("r2", 2))
+                ]
+            else:
+                cells = [
+                    f"{values[m]['mean']:.{d}f} sd {values[m]['sd']:.{d}f}"
+                    for m, d in (("mae", 2), ("rmse", 2), ("r2", 3))
+                ]
+            print(f"{model:<30}" + "".join(f"{cell:>20}" for cell in cells))
+
+
+def _tune(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    config = load_nested_config(args.config)
+    dataset = load_company(contract)
+    manifest = load_manifest(group_ids(dataset.frame, contract), dataset.sha256)
+    record = run_nested(config, dataset, contract, manifest)
+    _print_summary(config.name, record)
+    for target, found in record["final"].items():
+        print(f"\n{target} outer selections: {record['selected_counts'][target]}")
+        print(f"{target} choice on all records: {found['choice']}")
+    return 0
+
+
+def _compare(args: argparse.Namespace) -> int:
+    contract = load_contract()
+    dataset = load_company(contract)
+    predictions = load_predictions(args.experiment, dataset.sha256)
+    table = compare_models(predictions, dataset.frame, contract, args.draws)
+    if args.against:
+        table = table[(table["first"] == args.against) | (table["second"] == args.against)]
+    print(f"first minus second, 95% intervals, {args.draws} draws")
+    print(f"{'':<72}{'difference':>10}{'order groups':>20}{'chemistry groups':>20}")
+    for row in table.itertuples():
+        pair = f"{row.target}  {row.first} - {row.second}  {row.metric}"
+        order = f"[{row.order_low:.3f}, {row.order_high:.3f}]"
+        chemistry = f"[{row.chemistry_low:.3f}, {row.chemistry_high:.3f}]"
+        print(f"{pair:<72}{row.difference:>10.3f}{order:>20}{chemistry:>20}")
+    return 0
+
+
+def _train(_: argparse.Namespace) -> int:
+    config = load_model_config()
+    info = train_bundle(config, load_company(load_contract()))
+    print(f"{info['status']} model trained on {info['records']} records, from {info['experiment']}")
+    for target, choice in info["models"].items():
+        margin = info["error_margins"][target]["overall"]
+        print(f"  {target}: {choice['model']}, 90% of grouped errors within {margin:.1f} MPa")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser."""
-    parser = argparse.ArgumentParser(
-        prog="python -m src.steelpipe.cli",
-        description="SteelPipe Capstone Phase 1.2 ML Pipeline CLI",
-    )
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    run_all_parser = subparsers.add_parser(
-        "run-all",
-        help="Run schema validation, CV comparison, anomaly detection, and final model export.",
-    )
-    run_all_parser.add_argument(
-        "--data-path",
-        type=Path,
-        default=None,
-        help="Optional relative path to a 1505*.xlsx file (auto-discovered under data/ if omitted).",
-    )
-    run_all_parser.add_argument(
-        "--artifacts-dir",
-        type=Path,
-        default=None,
-        help="Optional output directory for metrics and models (defaults to artifacts/).",
-    )
-    run_all_parser.add_argument(
-        "--contamination",
-        type=float,
-        default=DEFAULT_ANOMALY_CONTAMINATION,
-        help=f"Isolation Forest contamination rate (default: {DEFAULT_ANOMALY_CONTAMINATION}).",
-    )
+    parser = argparse.ArgumentParser(prog="steelpipe")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    env = commands.add_parser("env", help="show runtime versions, fail if a package is missing")
+    env.set_defaults(handler=_env)
+    check = commands.add_parser("data-check", help="verify the company workbook, print totals")
+    check.set_defaults(handler=_data_check)
+    splits = commands.add_parser("data-splits", help="verify the stored evaluation splits")
+    splits.add_argument("--create", action="store_true", help="write them once, never replace")
+    splits.set_defaults(handler=_data_splits)
+    experiment = commands.add_parser("experiment", help="run a declared experiment once")
+    experiment.add_argument("config", type=Path)
+    experiment.set_defaults(handler=_experiment)
+    tune = commands.add_parser("tune", help="run a declared nested tuning once")
+    tune.add_argument("config", type=Path)
+    tune.set_defaults(handler=_tune)
+    compare = commands.add_parser("compare", help="compare all models of a grouped experiment")
+    compare.add_argument("experiment")
+    compare.add_argument("--against", help="show only pairs with this model")
+    compare.add_argument("--draws", type=int, default=COMPARISON_DRAWS)
+    compare.set_defaults(handler=_compare)
+    train = commands.add_parser("train", help="fit the models named in configs/model.toml")
+    train.set_defaults(handler=_train)
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    """CLI entry point."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.command == "run-all":
-        run_all(
-            data_path=args.data_path,
-            artifacts_dir=args.artifacts_dir,
-            contamination=args.contamination,
-        )
-        return 0
-    parser.error(f"Unsupported command: {args.command}")
-    return 2
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.handler(args)
+    except (DataError, FileExistsError, FileNotFoundError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2

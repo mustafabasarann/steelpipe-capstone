@@ -1,0 +1,8 @@
+name = "0002-reference-grouped"
+purpose = "Untuned reference models on the frozen grouped splits, features as in the archive"
+scheme = "grouped"
+models = ["mean", "grade_mean", "ridge", "random_forest", "lightgbm", "xgboost"]
+
+[features]
+carbon_equivalent = "iiw"
+use_grade = true

@@ -1,0 +1,5 @@
+name = "0005-nested-tuning"
+purpose = "Tuned model families and the full selection procedure, chosen on inner folds only"
+families = ["grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp"]
+trials = 40
+inner_folds = 4
