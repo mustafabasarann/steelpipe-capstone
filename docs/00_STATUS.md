@@ -14,7 +14,7 @@ Seçim, önceden yazılmış kuralla ve üç genelleme testiyle yapıldı (deney
 
 ## Dış veri ve yerel LLM (2026-12-16, dal `gokhan/dis-veri-ve-llm`)
 Uygun hazır dış veri seti bulunamadı. On kullanım yolu denendi, hiçbiri final modelleri güvenilir biçimde geçmedi (deney 0015);
-**final modeller değişmiyor**. Uygulamaya "Yeni veri seti" ekranı eklendi (deney 0014). Dal henüz `main`'e alınmadı.
+**final modeller değişmiyor**. Uygulamaya "Yeni veri seti" ekranı eklendi (deney 0014).
 
 ## Sıradaki iş
 1. Rapor metni, sunum ve video (öğrenciler). Tablo ve şekiller: `docs/rapor/`.
