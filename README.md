@@ -22,5 +22,6 @@ Kullanım: [docs/kullanim-kilavuzu.md](docs/kullanim-kilavuzu.md). Durum: [docs/
 Sonuçların kaynağı: [docs/experiments/](docs/experiments/README.md).
 
 ## Gizlilik
-Firma verisi, modeller ve deney çıktıları depoda yoktur. Uygulama internete çıkmaz; dil modeli yalnız bu bilgisayardaki
+Firma verisi, modeller ve deney çıktıları güncel sürümde yoktur. **Depo özel kalmalı:** ilk sürümün commit geçmişinde firma
+Excel'i bulunur. Uygulama internete çıkmaz; dil modeli yalnız bu bilgisayardaki
 Ollama'dır ve isteğe bağlıdır.

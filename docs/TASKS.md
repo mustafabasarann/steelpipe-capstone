@@ -65,4 +65,4 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Yanıt ≤ 5 sn; Ollama olmadan çalışıyor
 - [ ] İnternet bağlantısı kapalıyken denendi
 - [ ] Rapordaki her sayı bir deney kaydına bağlı
-- [x] Git geçmişinde firma verisi yok
+- [x] Bu projenin commit'lerinde firma verisi yok (depoya birleştirilen Aralık 2026 tarihli ilk sürümde Excel var; depo özel kalmalı)
