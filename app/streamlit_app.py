@@ -3,12 +3,16 @@
 import plotly.graph_objects as go
 import streamlit as st
 
+from steelpipe.data import intake
 from steelpipe.data.contract import DataError
+from steelpipe.narrative.column_mapper import propose
+from steelpipe.narrative.dataset_report import CAVEAT, describe_dataset, issues
 from steelpipe.narrative.ollama_client import reword
 from steelpipe.narrative.template import TARGET_NAMES, describe
 from steelpipe.recipe.search import REACHED, SAFE, SETTING, UNSEEN, Target
 from steelpipe.report.a4 import build_report
 from steelpipe.service import (
+    FILE_LABELS,
     LABELS,
     MISSING_INPUTS,
     NOT_APPROVED,
@@ -368,6 +372,165 @@ def data_screen(predictor) -> None:
     st.dataframe(check.estimates, hide_index=True)
 
 
+NO_FIELD = "Kullanma"
+SOURCES = {"rule": "Kural", "model": "Dil modeli önerisi, doğrulayın", "user": "Siz"}
+
+
+def new_data_screen(predictor) -> None:
+    st.write(
+        "Sütunları farklı olan bir CSV veya Excel tablosunu tanır ve firma kayıtlarıyla "
+        "karşılaştırır. Dosya bu bilgisayardan çıkmaz, modele eklenmez ve değiştirilmez."
+    )
+    file = st.file_uploader("Veri seti (.csv, .xlsx)", type=["csv", "xlsx"], key="new-data")
+    if file is None:
+        return
+    if st.session_state.get("new-data-id") != file.file_id:
+        st.session_state["new-data-id"] = file.file_id
+        for key in ("proposed", "dataset-comment"):
+            st.session_state.pop(key, None)
+    try:
+        table = intake.read_table(file.getvalue(), file.name)
+    except DataError:
+        st.error("Dosya okunamadı. Başlık satırı olan tek bir tablo gerekiyor.")
+        return
+    facts = intake.profile(table.frame)
+    matches = intake.recognise(facts)
+    for note in table.notes:
+        st.caption(note)
+    st.subheader("1. Sütunları doğrulayın")
+    st.caption(
+        "Kurallar yalnız bilinen başlıkları eşleştirir. Boş kalanlar için yerel dil modelinden "
+        "öneri isteyebilirsiniz; modele yalnız başlıklar ve değer aralıkları gider."
+    )
+    taken = {match.field for match in matches.values()}
+    if st.button("Kalan sütunlar için yerel modelden öneri iste"):
+        with st.spinner("Yerel model inceliyor…"):
+            found = propose(facts.drop(index=list(matches)), taken)
+        if found is None:
+            st.warning("Yerel dil modeli yanıt vermedi. Sütunları elle seçebilirsiniz.")
+        else:
+            st.session_state["proposed"] = found
+            if not found:
+                st.info("Model yeni bir eşleşme önermedi.")
+    for column, field in st.session_state.get("proposed", {}).items():
+        unit, _, note = intake.unit_of(field, column, facts.loc[column])
+        matches[column] = intake.Match(field, unit, "model", note)
+    chosen = edit_matches(facts, matches)
+    # A new file or a new proposal needs a new confirmation.
+    version = f"confirmed-{file.file_id}-{len(matches)}"
+    if chosen is None or not st.checkbox("Eşleştirmeyi ve birimleri kontrol ettim", key=version):
+        return
+    show_compatibility(predictor, table, chosen)
+
+
+def edit_matches(facts, matches: dict) -> dict | None:
+    """Let the user correct every match; None while the choices contradict each other."""
+    fields = {FILE_LABELS[name]: name for name in intake.ALIASES}
+    units = [unit for kind in intake.UNITS.values() for unit in kind]
+    rows = []
+    for column, values in facts.iterrows():
+        match = matches.get(column)
+        numeric = values["numeric"] >= 0.5
+        rows.append(
+            {
+                "Sütun": column,
+                "Alan": FILE_LABELS[match.field] if match else NO_FIELD,
+                "Birim": (match.unit or None) if match else None,
+                "Kaynak": SOURCES[match.source] if match else "",
+                "En az": values["min"] if numeric else None,
+                "Ortanca": values["median"] if numeric else None,
+                "En çok": values["max"] if numeric else None,
+                "Boş": f"%{100 * values['missing']:.0f}",
+                "Sayı değil": f"%{100 * (1 - values['numeric']):.0f}" if numeric else "",
+                "Not": match.note if match else "",
+            }
+        )
+    edited = st.data_editor(
+        rows,
+        hide_index=True,
+        disabled=["Sütun", "Kaynak", "En az", "Ortanca", "En çok", "Boş", "Sayı değil", "Not"],
+        column_config={
+            "Alan": st.column_config.SelectboxColumn(options=[NO_FIELD, *fields], required=True),
+            "Birim": st.column_config.SelectboxColumn(options=units),
+        },
+        key=f"matches-{st.session_state['new-data-id']}-{len(matches)}",
+    )
+    chosen, problems = {}, []
+    for row in edited:
+        if row["Alan"] == NO_FIELD:
+            continue
+        field = fields[row["Alan"]]
+        kind, unit = intake.quantity(field), row["Birim"] or ""
+        if unit and kind and unit not in intake.UNITS[kind]:
+            problems.append(f"{row['Sütun']}: {unit}, {row['Alan']} için uygun bir birim değil.")
+        if kind and not unit:
+            st.warning(f"{row['Sütun']}: birim seçilmezse bu sütun hesaba katılmaz.")
+        chosen[row["Sütun"]] = intake.Match(field, unit if kind else None, "user")
+    names = [match.field for match in chosen.values()]
+    problems += [
+        f"{FILE_LABELS[name]} birden fazla sütuna verildi."
+        for name in dict.fromkeys(names)
+        if names.count(name) > 1
+    ]
+    for problem in problems:
+        st.error(problem)
+    return None if problems else chosen
+
+
+def show_compatibility(predictor, table, matches: dict) -> None:
+    result = predictor.compare_table(table, matches)
+    st.subheader("2. Firma verisiyle karşılaştırma")
+    show = {
+        "direct": st.success, "conditional": st.info, "transfer": st.warning,
+        "reference": st.warning, "unsuitable": st.error,
+    }[result.level]  # fmt: skip
+    show(f"Ön eleme sonucu: **{intake.LEVELS[result.level]}**")
+    st.caption(CAVEAT)
+    for column, (title, value) in zip(
+        st.columns(4),
+        (
+            ("Kayıt", result.records),
+            ("Kimyası ve dayanımı olan", result.usable),
+            ("Farklı kimya", result.recipes),
+            ("Kimyası firmaya yakın", f"%{100 * result.near_share:.0f}"),
+        ),
+        strict=True,
+    ):
+        column.metric(title, value)
+    problems = issues(result, matches)
+    if problems:
+        st.markdown("**Uyumluluk sorunları**")
+        st.markdown("\n".join(f"- {problem}" for problem in problems))
+    ranges = result.ranges[result.ranges["records"] > 0]
+    st.dataframe(
+        [
+            {
+                "Alan": FILE_LABELS[name],
+                "Kayıt": int(row["records"]),
+                "Dosyada": f"{row['min']:g}–{row['max']:g}".replace(".", ","),
+                "Firmada": f"{row['company_min']:g}–{row['company_max']:g}".replace(".", ","),
+                "Firma aralığında": f"%{100 * row['inside']:.0f}",
+            }
+            for name, row in ranges.iterrows()
+        ],
+        hide_index=True,
+    )
+    st.caption(NOT_A_LIMIT)
+    text = describe_dataset(result, matches)
+    st.markdown("**Özet**")
+    st.write(text)
+    if st.button("Özeti yerel dil modeliyle yeniden yaz"):
+        with st.spinner("Yerel model yazıyor…"):
+            reply = reword(text, {}, keep=(intake.LEVELS[result.level],))
+            st.session_state["dataset-comment"] = (text, reply or "")
+    source, comment = st.session_state.get("dataset-comment", ("", ""))
+    if source == text and comment:
+        st.info(comment)
+        st.caption("Dil modeli yazdı, sayıları denetlendi. Esas olan üstteki metindir.")
+    elif source == text:
+        st.caption("Dil modeli kapalı veya yanıtı denetimi geçmedi. Üstteki metin geçerlidir.")
+
+
 def trust_screen(predictor) -> None:
     info = predictor.info
     st.write(
@@ -456,6 +619,7 @@ SCREENS = {
     "Tahmin": predict_screen,
     "Hedefe göre ayar ara": search_screen,
     "Dosya kontrolü": data_screen,
+    "Yeni veri seti": new_data_screen,
     "Model güveni": trust_screen,
 }
 

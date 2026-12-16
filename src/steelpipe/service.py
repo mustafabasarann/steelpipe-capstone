@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from openpyxl import Workbook
 from pydantic import BaseModel, ConfigDict, Field
 
 from steelpipe.anomaly.reference import CHECKS, MIN_GRADE_RECORDS
-from steelpipe.data import quality
+from steelpipe.data import intake, quality
 from steelpipe.data.contract import load_contract
 from steelpipe.data.groups import ELEMENTS
 from steelpipe.data.loader import parse_workbook
@@ -268,6 +268,22 @@ class PredictionService:
             }
         )
         return WorkbookCheck(len(frame), findings, table)
+
+    def compare_table(
+        self, table: intake.RawTable, matches: dict[str, intake.Match]
+    ) -> intake.Compatibility:
+        """Compare any table with the company records after its columns were confirmed."""
+        profile = self._bundle.profile
+        strength = {
+            name: (
+                float(profile.strength_low_[name].min()),
+                float(profile.strength_high_[name].max()),
+            )
+            for name in intake.TARGETS
+        }
+        records = intake.convert(table.frame, matches)
+        result = intake.compare(records, self._bundle.inputs, strength)
+        return replace(result, unreadable=intake.unreadable(table.frame, matches))
 
     def find_settings(self, inputs: PipeInputs, uts: Target, ys: Target) -> pd.DataFrame:
         """Recorded process settings of this grade, ranked for the given chemistry.

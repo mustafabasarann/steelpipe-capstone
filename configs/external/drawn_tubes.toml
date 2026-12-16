@@ -1,0 +1,63 @@
+# Published tensile tests of steel tubes: normalised or hot rolled, then cold drawn, and not
+# heat treated afterwards. Facts taken from the cited papers, checked against the pages on
+# 2026-12-16. "read" = values printed in the paper, "digitised" = read from a figure, about
+# +-10 MPa. reduction = reduction of area in %, uts and ys in MPa, chemistry in mass %.
+
+[[series]]
+steel = "SAE 1012"
+source = "Andrade & Al-Qureshi 2009, Exacta 7(2) 229-240, Fig. 4, Table 1"
+values = "digitised"
+start = "welded tube, normalised in a continuous furnace, last zone 930 C"
+chemistry = { c = 0.15, mn = 0.53, si = 0.002, cr = 0.0, mo = 0.0, v = 0.0, ni = 0.0, cu = 0.025 }
+reduction = [0, 7, 13, 17, 23, 28, 35, 40, 46, 52, 54]
+ys = [240, 315, 360, 370, 420, 453, 497, 502, 527, 539, 543]
+uts = [350, 400, 436, 475, 481, 511, 545, 550, 561, 586, 595]
+
+[[series]]
+steel = "ST-52"
+source = "Andrade & Al-Qureshi 2009, Exacta 7(2) 229-240, Fig. 5, Table 1"
+values = "digitised"
+start = "welded tube, normalised in a continuous furnace, last zone 930 C"
+chemistry = { c = 0.19, mn = 1.52, si = 0.345, cr = 0.0, mo = 0.0, v = 0.0, ni = 0.0, cu = 0.032 }
+reduction = [0, 5, 11, 15, 19, 23, 28, 34, 38, 43, 51]
+ys = [402, 514, 565, 572, 640, 651, 743, 733, 752, 781, 825]
+uts = [560, 647, 686, 686, 739, 772, 778, 803, 810, 833, 874]
+
+[[series]]
+steel = "E235"
+source = "Ridzon et al. 2019, Metalurgija 58(3-4) 319-322, Fig. 3, Tables 1-2"
+values = "read"
+start = "seamless tube, normalised; the first row is the mean of three start tubes"
+chemistry = { c = 0.09, mn = 0.42, si = 0.20, cr = 0.05, mo = 0.0, v = 0.0, ni = 0.07, cu = 0.14 }
+reduction = [0, 25.35, 28.57, 34.62]
+ys = [280, 554, 582, 610]
+uts = [389, 588, 591, 624]
+
+[[series]]
+steel = "E355"
+source = "Ridzon, Malik & Bilik 2009 and Ridzon et al. 2010, STU Trnava, Graph 1 of both"
+values = "read"
+start = "seamless tube, hot rolled, no heat treatment"
+chemistry = { c = 0.18, mn = 1.18, si = 0.23, cr = 0.05, mo = 0.0, v = 0.003, ni = 0.08, cu = 0.20 }
+reduction = [0, 35.2, 56.8, 69.35, 40.5, 56.8]
+ys = [410, 740, 836, 899, 788, 844]
+uts = [545, 763, 875, 928, 822, 893]
+
+# No chemistry is printed in this thesis, so these two series only check the fitted law.
+[[series]]
+steel = "SAE 1010"
+source = "Giorgini 2013, MSc thesis UFMG, Fig. 5.24, Table V.1"
+values = "digitised"
+start = "seamless tube, normalised"
+reduction = [0, 6.5, 8.8, 11.3, 16.0, 20.7, 25.2, 31.2, 35.6]
+ys = [269, 342, 334, 417, 422, 469, 492, 430, 482]
+uts = [413, 427, 425, 466, 477, 523, 549, 521, 534]
+
+[[series]]
+steel = "DIN St 52"
+source = "Giorgini 2013, MSc thesis UFMG, Fig. 5.25, Table V.2"
+values = "digitised"
+start = "seamless tube, normalised"
+reduction = [0, 8.8, 16.0, 19.2, 23.7, 28.2, 32.6]
+ys = [405, 615, 623, 615, 628, 658, 717]
+uts = [594, 684, 679, 684, 735, 765, 818]

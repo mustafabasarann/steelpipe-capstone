@@ -196,3 +196,12 @@ def test_long_report_continues_on_a_second_page(written):
     text, pages = written(INPUTS, warned, EXPLANATION, "Yorum.", INFO | {"status": "final"})
     assert pages == 2
     assert "GEÇİCİ" not in text
+
+
+def test_dataset_verdict_must_survive_the_rewording():
+    verdict = "Yalnızca karşılaştırma ve literatür desteği için uygun"
+    source = f"Dosyada 5 kayıt var. Ön eleme sonucu: {verdict}."
+    kept = f"Dosyadaki 5 kayıt {verdict.lower()}dur."
+    assert accepted(kept, source, {}, keep=(verdict,))
+    assert not accepted("Dosyada 5 kayıt var.", source, {}, keep=(verdict,))
+    assert not accepted(f"{kept} Eğitim için uygundur.", source, {}, keep=(verdict,))

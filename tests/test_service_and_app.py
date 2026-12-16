@@ -315,3 +315,52 @@ def test_uploaded_file_is_shown_with_its_findings(folder, monkeypatch, make_work
     assert set(app.dataframe[0].value["Excel satırı"]) == {3}
     app.file_uploader[0].upload("bozuk.xlsx", b"not a workbook", mime).run()
     assert "Dosya okunamadı" in app.error[0].value
+
+
+OUTSIDE = (
+    "Zugfestigkeit;Yield strength (MPa);C (%);Mn (%);Not\n"
+    "600;520;0.12;0.8;a\n610;530;0.14;0.9;b\n500;510;0.15;0.9;c\n"
+)
+
+
+def upload_dataset(text=OUTSIDE, name="dis.csv"):
+    app = open_screen("Yeni veri seti")
+    app.file_uploader[0].upload(name, text.encode(), "text/csv").run()
+    assert not app.exception
+    return app
+
+
+def test_new_dataset_is_compared_only_after_confirmation(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    app = upload_dataset()
+    assert not app.metric
+    app.checkbox[0].check().run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric][:2] == ["3", "3"]
+    text = " ".join(element.value for element in app.markdown)
+    assert "Çekme dayanımı yok" in text  # its header is unknown to the rules
+    assert "Proses bilgisi eksik" in text
+    # another file must be confirmed again
+    app.file_uploader[0].upload("b.csv", OUTSIDE.encode(), "text/csv").run()
+    assert not app.metric
+    app.file_uploader[0].upload("bozuk.csv", b"tek", "text/csv").run()
+    assert "Dosya okunamadı" in app.error[0].value
+
+
+def test_model_proposal_is_shown_as_unconfirmed(folder, monkeypatch):
+    monkeypatch.setattr(bundles, "BUNDLE_DIR", folder)
+    answers = [{"Zugfestigkeit": "uts"}, None]
+    monkeypatch.setattr("steelpipe.narrative.column_mapper.propose", lambda *args: answers.pop(0))
+    app = upload_dataset()
+    app.button[0].click().run()
+    assert not app.exception
+    assert not app.metric
+    table = app.dataframe[0].value.set_index("Sütun")
+    assert table.loc["Zugfestigkeit", "Kaynak"] == "Dil modeli önerisi, doğrulayın"
+    app.checkbox[0].check().run()
+    text = " ".join(element.value for element in app.markdown)
+    assert "Çekme dayanımı yok" not in text
+    assert "1 kayıtta dayanım pozitif değil veya Akma" in text
+    assert app.metric[1].value == "2"
+    app.button[0].click().run()  # no local model any more
+    assert "yanıt vermedi" in app.warning[0].value

@@ -13,6 +13,9 @@ Tek Python paketi, tek Streamlit uygulaması, dosya tabanlı kayıt. Veritabanı
 | `anomaly/reference` | Kaliteye göre aralık, oran, yakınlık, Isolation Forest | 5 |
 | `recipe/search` | Yalnız birlikte kaydedilmiş ayarların sıralanması | 6 |
 | `narrative/`, `report/a4` | Türkçe yorum, PDF | 7 |
+| `data/intake` | Yabancı tabloyu oku, sütun ve birim tanı, firma kayıtlarıyla karşılaştır | Ek |
+| `narrative/` column_mapper, dataset_report | Yerel modelden sütun önerisi, karşılaştırma özeti | Ek |
+| `external` | Yayımlanmış veriden kurulan bilgi; yalnız deney 0015 kullanır, uygulama kullanmaz | Ek |
 | `service.py` | Arayüzün tek giriş noktası | 3'ten itibaren |
 
 Akış: Excel → sözleşme → bayraklar → özellikler → gruplu değerlendirme → model paketi → servis → arayüz ve rapor.
