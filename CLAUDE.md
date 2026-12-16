@@ -13,7 +13,8 @@ Faz bitince STATUS ve TASKS'i güncelle, `docs/progress/` altına kısa rapor ya
 ## Değişmez kurallar
 - **Salt okunur:** `_reference_archive/`, masaüstündeki `Bitirme/` ve `SteelPipe-Capstone/`. Asla değiştirme.
 - **Gizlilik:** Firma satırı, sipariş/stok numarası, toplantı metni; commit'e, log'a, prompt'a veya dış servise girmez.
-  Gerçek veride yalnız toplu çıktı yazdır. Ham satır gerekiyorsa önce kullanıcıya sor. Uzak depoya push yok.
+  Gerçek veride yalnız toplu çıktı yazdır. Ham satır gerekiyorsa önce kullanıcıya sor. Uzak depo özel GitHub deposu `steelpipe-capstone`;
+  yalnız kullanıcı isteyince, `gokhan/final-uygulama` dalına push. `main` ve force push için ayrıca sor.
 - **Sonuç uydurma.** Her sayı bir deney kaydına bağlı olmalı. Etiketler: VERIFIED, REPORTED, INFERRED, CONFLICTING,
   UNKNOWN, PLANNED. Hedefi tutmayan sonuç da olduğu gibi yazılır.
 - **Sızıntı yok.** Sipariş ve Stok no özellik değildir. Her öğrenilen adım yalnız eğitim katında fit edilir.
