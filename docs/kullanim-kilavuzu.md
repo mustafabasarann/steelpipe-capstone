@@ -42,12 +42,27 @@ Bunlar onaylı üretim sınırı değildir. Seçimden önce üretim ve kalite bi
   katından uzak ölçüm. Yanlış demek değildir: yeni siparişlerdeki doğru kayıtların yaklaşık %16'sı da uyarı alır.
 - **Bilgi:** tekrar test, sıfır element, tahmin aralığının biraz dışında ölçüm.
 
+### Yeni veri seti
+Sütun adları farklı olan bir CSV veya Excel tablosunu firma kayıtlarıyla karşılaştırır.
+1. Dosyayı yükleyin. Bilinen başlıklar kuralla eşleşir.
+2. Kalanlar için **yerel modelden öneri iste** düğmesini kullanın veya alanı elle seçin. Modele yalnız başlıklar ve değer
+   aralıkları gider. Öneriler yanlış olabilir.
+3. Alanları ve birimleri kontrol edip onay kutusunu işaretleyin. Birimi seçilmeyen sütun hesaba katılmaz.
+4. Sonuç bir **ön elemedir**: ürün biçimi, son ısıl işlem ve deney yöntemi tablodan anlaşılmaz. Dosya modele eklenmez.
+
 Birim hatası veya yer değiştirmiş Çekme/Akma gibi büyük hatalar yakalanır. Küçük yazım hataları çoğunlukla fark edilmez
 (deney 0008).
 
 ## 5. Dil modeliyle yorum (isteğe bağlı)
 Ollama ve `qwen2.5:7b` (veya `3b`) kuruluysa metin akıcı biçimde yeniden yazılır. Yanıt denetimden geçmezse veya Ollama
 kapalıysa hesaplanmış metin kalır.
+
+Ollama varsayılan ayarda açılışta kendi sunucusuna bağlanır. Tam çevrimdışı çalışma için bir kez şunu çalıştırıp Ollama'yı yeniden
+başlatın; modeller aynı çalışır:
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_NO_CLOUD", "1", "User")
+```
 
 ## Sorun giderme
 | Belirti | Çözüm |

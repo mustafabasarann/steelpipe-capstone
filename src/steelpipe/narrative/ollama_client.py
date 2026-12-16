@@ -37,12 +37,17 @@ def _plain(text: str) -> str:
     return text.translate(str.maketrans("−–—", "---")).casefold()
 
 
-def accepted(reply: str, source: str, required: dict[str, str]) -> bool:
+def accepted(reply: str, source: str, required: dict[str, str], keep: tuple[str, ...] = ()) -> bool:
     """True if the reply adds no number, keeps the results and makes no new claim.
 
     `required` maps a word to the number that must be the first number after it, so swapped
-    tensile and yield values are refused.
+    tensile and yield values are refused. Every phrase in `keep` must appear as it is.
     """
+    reply = _plain(reply)
+    for phrase in map(_plain, keep):
+        if phrase not in reply:
+            return False
+        reply = reply.replace(f"{phrase}dur", "").replace(phrase, "")
     if not reply.strip() or FORBIDDEN.search(reply) or FOREIGN_SCRIPT.search(reply):
         return False
     facts, text = _plain(source), _plain(reply)
@@ -66,13 +71,18 @@ def accepted(reply: str, source: str, required: dict[str, str]) -> bool:
     return True
 
 
-def reword(source: str, required: dict[str, str], client: httpx.Client | None = None) -> str | None:
+def reword(
+    source: str,
+    required: dict[str, str],
+    client: httpx.Client | None = None,
+    keep: tuple[str, ...] = (),
+) -> str | None:
     """Return a checked rewording, or None: the caller then shows the source text."""
     # trust_env=False: a configured proxy must not receive the recipe.
     own = client or httpx.Client(timeout=TIMEOUT_SECONDS, trust_env=False)
     try:
         for model in MODELS:
-            response = own.post(URL, json=_request(model, source))
+            response = own.post(URL, json=_request(model, source, keep))
             if response.status_code != httpx.codes.NOT_FOUND:  # 404: model not installed
                 break
         response.raise_for_status()
@@ -82,16 +92,17 @@ def reword(source: str, required: dict[str, str], client: httpx.Client | None = 
     finally:
         if client is None:
             own.close()
-    return reply if accepted(reply, source, required) else None
+    return reply if accepted(reply, source, required, keep) else None
 
 
-def _request(model: str, source: str) -> dict:
+def _request(model: str, source: str, keep: tuple[str, ...] = ()) -> dict:
+    system = " ".join([SYSTEM, *(f"Şu ifadeyi harfi harfine koru: '{part}'." for part in keep)])
     return {
         "model": model,
         "stream": False,
         "options": {"temperature": 0, "seed": 0, "num_predict": 500},
         "messages": [
-            {"role": "system", "content": SYSTEM},
+            {"role": "system", "content": system},
             {"role": "user", "content": source},
         ],
     }

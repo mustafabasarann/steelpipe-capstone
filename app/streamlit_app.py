@@ -416,7 +416,9 @@ def new_data_screen(predictor) -> None:
         unit, _, note = intake.unit_of(field, column, facts.loc[column])
         matches[column] = intake.Match(field, unit, "model", note)
     chosen = edit_matches(facts, matches)
-    if chosen is None or not st.checkbox("Eşleştirmeyi ve birimleri kontrol ettim"):
+    # A new file or a new proposal needs a new confirmation.
+    version = f"confirmed-{file.file_id}-{len(matches)}"
+    if chosen is None or not st.checkbox("Eşleştirmeyi ve birimleri kontrol ettim", key=version):
         return
     show_compatibility(predictor, table, chosen)
 
@@ -439,13 +441,14 @@ def edit_matches(facts, matches: dict) -> dict | None:
                 "Ortanca": values["median"] if numeric else None,
                 "En çok": values["max"] if numeric else None,
                 "Boş": f"%{100 * values['missing']:.0f}",
+                "Sayı değil": f"%{100 * (1 - values['numeric']):.0f}" if numeric else "",
                 "Not": match.note if match else "",
             }
         )
     edited = st.data_editor(
         rows,
         hide_index=True,
-        disabled=["Sütun", "Kaynak", "En az", "Ortanca", "En çok", "Boş", "Not"],
+        disabled=["Sütun", "Kaynak", "En az", "Ortanca", "En çok", "Boş", "Sayı değil", "Not"],
         column_config={
             "Alan": st.column_config.SelectboxColumn(options=[NO_FIELD, *fields], required=True),
             "Birim": st.column_config.SelectboxColumn(options=units),
@@ -518,7 +521,8 @@ def show_compatibility(predictor, table, matches: dict) -> None:
     st.write(text)
     if st.button("Özeti yerel dil modeliyle yeniden yaz"):
         with st.spinner("Yerel model yazıyor…"):
-            st.session_state["dataset-comment"] = (text, reword(text, {}) or "")
+            reply = reword(text, {}, keep=(intake.LEVELS[result.level],))
+            st.session_state["dataset-comment"] = (text, reply or "")
     source, comment = st.session_state.get("dataset-comment", ("", ""))
     if source == text and comment:
         st.info(comment)

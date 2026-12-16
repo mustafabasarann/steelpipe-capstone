@@ -182,3 +182,54 @@ def test_no_local_model_gives_none():
     frame = pd.DataFrame({"X": [1.0, 2.0]})
     with httpx.Client(transport=httpx.MockTransport(refuse)) as client:
         assert propose(intake.profile(frame), set(), client) is None
+
+
+@pytest.mark.parametrize(
+    ("header", "value", "expected"),
+    [
+        ("Cold reduction (%)", 25.0, 1.3333),
+        ("Cold reduction", 25.0, 1.3333),
+        ("Sç.Def", 1.33, 1.33),
+        ("Cold reduction", 0.3, np.nan),  # a strain or a fraction: the user decides
+    ],
+)
+def test_drawing_is_converted_to_the_company_area_ratio(header, value, expected):
+    table = read(f"{header};C\n{value};0.1\n{value};0.2\n")
+    result = intake.convert(table.frame, recognised(table))["deformation"].iloc[0]
+    assert result == pytest.approx(expected, abs=1e-4, nan_ok=True)
+
+
+def test_strain_becomes_an_area_ratio_and_impossible_reduction_is_dropped():
+    frame = pd.DataFrame({"x": [0.2877, 0.0]})
+    strain = {"x": intake.Match("deformation", "ln gerinim", "user")}
+    assert intake.convert(frame, strain)["deformation"].round(3).tolist() == [1.333, 1.0]
+    full = {"x": intake.Match("deformation", intake.REDUCTION, "user")}
+    assert intake.unreadable(pd.DataFrame({"x": [20.0, 100.0]}), full) == {"x": 1}
+
+
+@pytest.mark.parametrize(
+    ("header", "values", "expected"),
+    [("V_wt_ppm", (30, 50), 0.003), ("V (ppm)", (1200, 1500), 0.12), ("V wt%", (0.03, 0.05), 0.03)],
+)
+def test_ppm_is_not_read_as_percent(header, values, expected):
+    table = read(f"{header};C\n{values[0]};0.1\n{values[1]};0.2\n")
+    assert intake.convert(table.frame, recognised(table))["v"].iloc[0] == pytest.approx(expected)
+
+
+def test_unreadable_cells_are_counted():
+    table = read("UTS (MPa);C\n610 MPa;0.1\n600;0.2\n620;<0.1\n")
+    assert intake.unreadable(table.frame, recognised(table)) == {"UTS (MPa)": 1, "C": 1}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ys": np.nan},
+        {"deformation": 25.0, "furnace_temp": 200.0},
+        {"uts": 2000.0, "ys": 1500.0},
+        {"furnace_temp": [920.0] + [np.nan] * 59},
+    ],
+)
+def test_incomplete_or_unlike_tables_are_not_direct(change):
+    frame = canonical(reference()).assign(**change)
+    assert intake.compare(frame, reference(), STRENGTH).level != "direct"

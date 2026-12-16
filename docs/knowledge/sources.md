@@ -17,6 +17,10 @@ Yollar: `A/` = `_reference_archive/SteelPipe_ClaudeCode_KaynakPaketi/`, `CODEX/`
 | `CODEX/src/steelpipe_baseline` | Önceki altyapı kodu, 28 test fonksiyonu | Tasarım referansı, kopyalanmaz |
 | `BITIRME/SteelPipe-DataIntegration` | Güncel firma Excel'i, phase1/2a/2b | Veri kaynağı |
 | `BITIRME/steel-llm-project` | Eski 2405 satırlık `data.xlsx` | Onaysız kullanılmaz (karar 0005) |
+| `BITIRME/steelbench_core_open.csv` | Halka açık SteelBench v1.0, 1.360 satır | `external_datasets.md` |
+| `data/external/` (git dışı) | Deney 0015'in iki açık dosyası, hash'leri `src/steelpipe/external.py` içinde | Birincil |
+
+Dış veri setlerinin tamamı ve sınıfları: `external_datasets.md`.
 
 ## Güncel firma dosyası
 `BITIRME/SteelPipe-DataIntegration/data/company/1505_Raporu.xlsx`

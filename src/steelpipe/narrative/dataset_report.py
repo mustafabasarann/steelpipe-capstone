@@ -18,6 +18,9 @@ def issues(result: Compatibility, matches: dict[str, Match]) -> list[str]:
     units = [column for column, match in matches.items() if match.unit == ""]
     if units:
         found.append(f"Birimi bilinmeyen sütunlar hesaba katılmadı: {', '.join(units)}.")
+    if result.unreadable:
+        cells = ", ".join(f"{name} ({count})" for name, count in result.unreadable.items())
+        found.append(f"Sayı olarak okunamayan hücreler hesaba katılmadı: {cells}.")
     for name, title in (("uts", "Çekme"), ("ys", "Akma")):
         if not result.ranges.loc[name, "records"]:
             found.append(f"{title} dayanımı yok.")
@@ -27,18 +30,25 @@ def issues(result: Compatibility, matches: dict[str, Match]) -> list[str]:
     others = [FILE_LABELS[n] for n in result.missing if n not in PROCESS]
     if others:
         found.append(f"Modelin kullandığı diğer eksik alanlar: {', '.join(others)}.")
+    partial = [
+        f"{FILE_LABELS[name]} (%{100 * filled:.0f})"
+        for name, filled in result.ranges["filled"].items()
+        if 0 < filled < 0.8
+    ]
+    if partial:
+        found.append(f"Yalnız kısmen dolu alanlar: {', '.join(partial)}.")
     if result.usable and result.near_share < 0.5:
+        share = round(100 * result.near_share)
         found.append(
-            f"Kullanılabilir kayıtların yalnız %{100 * result.near_share:.0f} kadarının kimyası "
-            "firma kayıtlarına yakın."
+            f"Kullanılabilir kayıtların yalnız %{share} kadarının kimyası firma kayıtlarına yakın."
+            if share
+            else "Kimyası firma kayıtlarına yakın olan kayıt yok denecek kadar az."
         )
     for name in (*NUMERIC, "uts", "ys"):
         inside = result.ranges.loc[name, "inside"]
         if inside < 0.5:
-            found.append(
-                f"{FILE_LABELS[name]} değerlerinin %{100 * (1 - inside):.0f} kadarı firma "
-                "aralığının dışında."
-            )
+            part = "tamamı" if inside == 0 else f"%{100 * (1 - inside):.0f} kadarı"
+            found.append(f"{FILE_LABELS[name]} değerlerinin {part} firma aralığının dışında.")
     if result.impossible:
         found.append(
             f"{result.impossible} kayıtta dayanım pozitif değil veya Akma, Çekme'den küçük değil."

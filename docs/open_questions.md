@@ -12,7 +12,8 @@ Parantez içi, cevap gelene kadarki varsayımdır. Cevap gelince tarihi ve kayna
 7. Ceq formülü Si'li AWS tipi mi? (Evet, çıkarım.)
 8. Fırın Hız birimi ve Sç.Def tanımı? Firma sunumu 9–19 m/dk diyor, veri 13–100. (Birimsiz göster.)
 9. Elementlerde sıfır "yok" mu "ölçülmedi" mi? (Olduğu gibi kullan, bayrakla.)
-15. Proses sırası ve teslim durumu: 930 °C fırın son çekmeden önce mi, sonra mı? (Önce; yüksek Akma/Çekme oranından çıkarım.)
+15. Proses sırası ve teslim durumu: 930 °C fırın son çekmeden önce mi, sonra mı? (Önce; yüksek Akma/Çekme oranından
+    çıkarım. Yayımlanmış çekilmiş borular da bununla uyumlu: `knowledge/external_datasets.md`.)
 16. Sç.Def ve çekme makinesi serbestçe seçilebiliyor mu, ürün ölçüsü mü belirliyor? (Ölçüye bağlı olabilir diye uyar.)
 17. Uzama ölçülüyor mu, paylaşılabilir mi? (Modelde yok.)
 18. Akma nasıl ölçülüyor (Rp0,2 / ReH), kalite bazında beklenen Akma/Çekme oranı nedir? (Gözlenen oran aralığı.)

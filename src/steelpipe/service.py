@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -281,7 +281,9 @@ class PredictionService:
             )
             for name in intake.TARGETS
         }
-        return intake.compare(intake.convert(table.frame, matches), self._bundle.inputs, strength)
+        records = intake.convert(table.frame, matches)
+        result = intake.compare(records, self._bundle.inputs, strength)
+        return replace(result, unreadable=intake.unreadable(table.frame, matches))
 
     def find_settings(self, inputs: PipeInputs, uts: Target, ys: Target) -> pd.DataFrame:
         """Recorded process settings of this grade, ranked for the given chemistry.

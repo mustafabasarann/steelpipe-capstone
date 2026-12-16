@@ -54,6 +54,14 @@ Tarihler en geç bitiş tarihidir. `[x]` yalnız doğrulanmış iş için kullan
 - [x] Rapor için doğrulanmış tablo ve şekiller: `docs/rapor/`
 - [ ] Rapor metni, sunum ve video (öğrenciler)
 
+## Ek çalışma: dış veri ve yerel LLM (16 Aralık)
+- [x] Yerel modellerin ve çevrimdışı çalışmanın denetimi (0014)
+- [x] "Yeni veri seti" ekranı
+- [x] Dış veri taraması ve uyumluluk sınıfları
+- [x] Kontrollü deney (0015), olumsuz sonuç
+- [ ] Dalın `main`'e alınması (kullanıcı kararı)
+- [ ] Eski 2.405 satırlık dosya için firma onayı (kullanıcı)
+
 ## Final kabul listesi
 - [x] Tek komutla kurulum ve başlatma, temiz ortamda denendi
 - [x] Testler ve ruff geçiyor, kritik denetim bulgusu yok

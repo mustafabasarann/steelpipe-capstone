@@ -7,6 +7,7 @@ rules did not recognise (see narrative/column_mapper.py), and a person confirms 
 from __future__ import annotations
 
 import csv
+import dataclasses
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -71,7 +72,11 @@ UNITS = {
                  "kgf/mm²": 9.80665},
     "temperature": {"°C": (1.0, 0.0), "K": (1.0, -273.15), "°F": (5 / 9, -32 * 5 / 9)},
     "composition": {"%": 1.0, "ppm": 1e-4, "oran (0–1)": 100.0},
+    # The company records the area before drawing divided by the area after it.
+    "drawing": {"alan oranı (önce/sonra)": "ratio", "% alan küçülmesi": "reduction",
+                "ln gerinim": "strain"},
 }  # fmt: skip
+RATIO, REDUCTION = "alan oranı (önce/sonra)", "% alan küçülmesi"
 UNIT_TEXT = {
     "mpa": "MPa", "n/mm2": "N/mm²", "n/mm²": "N/mm²", "gpa": "GPa", "ksi": "ksi", "psi": "psi",
     "kg/mm2": "kgf/mm²", "kgf/mm2": "kgf/mm²", "kgf/mm²": "kgf/mm²", "kg/mm²": "kgf/mm²",
@@ -102,6 +107,8 @@ def quantity(field: str) -> str | None:
         return "strength"
     if field == "furnace_temp":
         return "temperature"
+    if field == "deformation":
+        return "drawing"
     return "composition" if field in ELEMENTS else None
 
 
@@ -244,7 +251,10 @@ def plausible(field: str, facts: pd.Series) -> bool:
     if facts["numeric"] < 0.5 or facts["min"] < 0:
         return False
     if field in ELEMENTS:
-        return facts["max"] <= 1e6 and not (facts["median"] > 100 and facts["max"] < 2000)
+        stated = "ppm" in str(facts.name).casefold()  # otherwise such numbers are strengths
+        return facts["max"] <= 1e6 and (
+            stated or not (facts["median"] > 100 and facts["max"] < 2000)
+        )
     return not (field in TARGETS and facts["median"] < 0.1)
 
 
@@ -252,24 +262,34 @@ def unit_of(field: str, header: str, facts: pd.Series) -> tuple[str | None, str,
     """Unit, source and note. A unit is taken from the header, or assumed and said so."""
     kind = quantity(field)
     if kind is None:
-        return None, "rule", ""
-    for text in [*BRACKET.findall(str(header)), *re.split(r"[\s_,]+", str(header))]:
+        unknown = "Firmadaki birimi de belirsiz; yalnız kabaca karşılaştırın."
+        return None, "rule", unknown if field == "furnace_speed" else ""
+    written = []
+    for text in [*BRACKET.findall(str(header)), *re.split(r"[\s_,()\[\]]+", str(header))]:
         unit = UNIT_TEXT.get(text.strip().replace(" ", "").casefold())
+        if kind == "drawing" and unit == "%":
+            unit = REDUCTION
         if unit in UNITS[kind] and normalise(text) != normalise(header):
-            return unit, "rule", "Birim başlıkta yazılı."
-    assumed = suggest_unit(kind, facts["median"], facts["max"])
+            written.append(unit)
+    if written:  # "wt_ppm" is ppm: wt only says that it is by weight
+        return "ppm" if "ppm" in written else written[0], "rule", "Birim başlıkta yazılı."
+    assumed = suggest_unit(kind, facts["median"], facts["max"], facts["min"])
     if assumed:
         return assumed, "rule", f"Birim yazılmamış; değerlere göre {assumed} varsayıldı."
     return "", "rule", "Birim yazılmamış ve değerlerden anlaşılmıyor."
 
 
-def suggest_unit(kind: str, median: float, largest: float) -> str:
+def suggest_unit(kind: str, median: float, largest: float, smallest: float) -> str:
     """A unit only where the size of the values leaves one reasonable choice, otherwise ''."""
     if kind == "strength":
         # 15-150 could be ksi or kgf/mm², so it stays open.
         return "MPa" if 150 < median < 3000 else "GPa" if largest < 5 else ""
     if kind == "temperature":
         return ""  # 900 can be °C, K or °F
+    if kind == "drawing":  # 0.3 can be a strain or a reduction written as a fraction
+        if smallest >= 1 and largest <= 4:
+            return RATIO
+        return REDUCTION if median >= 5 and largest < 100 else ""
     return "%" if largest <= 100 and median < 30 else ""
 
 
@@ -288,10 +308,30 @@ def convert(frame: pd.DataFrame, matches: dict[str, Match]) -> pd.DataFrame:
         if kind is None:
             result[match.field] = values
         elif match.unit:
-            factor = UNITS[kind][match.unit]
-            scale, shift = factor if isinstance(factor, tuple) else (factor, 0.0)
-            result[match.field] = values * scale + shift
+            result[match.field] = _to_company(values, UNITS[kind][match.unit])
     return result
+
+
+def _to_company(values: pd.Series, rule: float | tuple | str) -> pd.Series:
+    if rule == "reduction":  # 100% or more leaves no tube
+        return 1 / (1 - values.where(values < 100) / 100)
+    if rule == "strain":
+        return np.exp(values.where(values < 5))
+    if rule == "ratio":
+        return values
+    scale, shift = rule if isinstance(rule, tuple) else (rule, 0.0)
+    return values * scale + shift
+
+
+def unreadable(frame: pd.DataFrame, matches: dict[str, Match]) -> dict[str, int]:
+    """Filled cells that gave no number, such as "<0.01" or "610 MPa", per matched column."""
+    result = convert(frame, matches)
+    lost = {
+        column: int((frame[column].notna() & result[match.field].isna()).sum())
+        for column, match in matches.items()
+        if match.field not in CATEGORICAL and match.unit != ""
+    }
+    return {column: count for column, count in lost.items() if count}
 
 
 LEVELS = {
@@ -315,6 +355,7 @@ class Compatibility:
     shared_chemistries: int  # different chemistries that the company also recorded exactly
     near_share: float  # usable records whose chemistry is as close as company melts are
     level: str
+    unreadable: dict[str, int] = dataclasses.field(default_factory=dict)  # see unreadable()
 
 
 def compare(frame: pd.DataFrame, reference: pd.DataFrame, strength: dict) -> Compatibility:
@@ -338,6 +379,7 @@ def compare(frame: pd.DataFrame, reference: pd.DataFrame, strength: dict) -> Com
             low, high = float(reference[name].min()), float(reference[name].max())
         rows[name] = {
             "records": int(values.size),
+            "filled": values.size / max(len(frame), 1),
             "min": values.min() if values.size else np.nan,
             "median": values.median() if values.size else np.nan,
             "max": values.max() if values.size else np.nan,
@@ -345,6 +387,7 @@ def compare(frame: pd.DataFrame, reference: pd.DataFrame, strength: dict) -> Com
             "company_max": high,
             "inside": float(values.between(low, high).mean()) if values.size else np.nan,
         }
+    ranges = pd.DataFrame(rows).T
     elements = [name for name in ELEMENTS if frame[name].notna().any()]
     near = _near(part, reference, elements) if len(part) and len(elements) else np.array([])
     columns = [*elements, *TARGETS]
@@ -355,14 +398,14 @@ def compare(frame: pd.DataFrame, reference: pd.DataFrame, strength: dict) -> Com
     return Compatibility(
         records=len(frame),
         usable=int(usable.sum()),
-        ranges=pd.DataFrame(rows).T,
+        ranges=ranges,
         missing=missing,
         impossible=int(impossible.sum()),
         repeated=int(part.duplicated(columns).sum()),
         recipes=len(seen),
         shared_chemistries=len(seen & own),
         near_share=near_share,
-        level=_level(frame, int(usable.sum()), near_share, missing),
+        level=_level(frame, int(usable.sum()), near_share, ranges),
     )
 
 
@@ -385,14 +428,17 @@ def _near(part: pd.DataFrame, reference: pd.DataFrame, elements: list[str]) -> n
     return tree.kneighbors(points, n_neighbors=1)[0][:, 0] <= limit
 
 
-def _level(frame: pd.DataFrame, usable: int, near_share: float, missing: tuple) -> str:
+def _level(frame: pd.DataFrame, usable: int, near_share: float, ranges: pd.DataFrame) -> str:
     if frame[list(TARGETS)].isna().all(axis=None) or frame[["c", "mn"]].isna().all(axis=None):
         return "unsuitable"
-    near_records = near_share * usable
-    if near_records < 20:
+    if near_share * usable < 20:
         return "reference" if usable else "unsuitable"
-    if not missing and near_share >= 0.8:
+    inputs = frame[[*NUMERIC, *CATEGORICAL, *TARGETS]].notna().mean()
+    process, inside = list(PROCESS), ranges["inside"].astype(float)
+    compared = [*process, *TARGETS]
+    if near_share >= 0.8 and inputs.min() >= 0.8 and inside[compared].min() >= 0.8:
         return "direct"
-    if near_share >= 0.5 and not set(PROCESS) & set(missing):
+    present = [name for name in compared if inputs[name] > 0]
+    if near_share >= 0.5 and inputs[process].min() >= 0.5 and inside[present].min() >= 0.5:
         return "conditional"
     return "transfer"
