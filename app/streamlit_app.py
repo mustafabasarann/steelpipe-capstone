@@ -22,6 +22,7 @@ ELEMENTS = ("c", "mn", "si", "cr", "mo", "v", "ni", "cu")
 MODEL_NAMES = {
     "mean": "Genel ortalama", "grade_mean": "Kalite ortalaması", "ridge": "Ridge",
     "random_forest": "Random Forest", "lightgbm": "LightGBM", "xgboost": "XGBoost", "mlp": "MLP",
+    "ridge_xgboost_average": "Ridge + XGBoost ortalaması",
     "selected": "Seçilen yordam",
 }  # fmt: skip
 UP, DOWN, GREY = "#257de0", "#ec4647", "#8a8a8a"
@@ -371,7 +372,8 @@ def trust_screen(predictor) -> None:
     info = predictor.info
     st.write(
         f"Sonuçlar **yeni siparişleri** taklit eden testten gelir: aynı siparişin kayıtları hiçbir "
-        f"zaman hem eğitimde hem testte yer almaz. {info['records']} kayıt, 5 kat, 10 tekrar."
+        f"zaman hem eğitimde hem testte yer almaz. {info['records']} kayıt, 5 kat, 10 tekrar. "
+        "Modeller aynı kayıtlarla seçildi; bu yüzden sonuçlar bağımsız bir son test değildir."
     )
     for name, title in TARGET_NAMES.items():
         st.header(f"{title} dayanımı")
@@ -384,6 +386,7 @@ def trust_screen(predictor) -> None:
             ("%90 aralığın ölçülen kapsaması",
              f"%{100 * info['coverage'][name]['overall']['coverage']:.0f}"),
         )  # fmt: skip
+        st.markdown(f"Kullanılan model: **{MODEL_NAMES.get(used, used)}**")
         for column, (label, value) in zip(st.columns(4), metrics, strict=True):
             column.metric(label, value)
         if scores["r2"] >= 0.85 and scores["rmse"] <= 30:
@@ -460,7 +463,7 @@ try:
 except DataError as error:
     st.error(f"Model yüklenemedi: {error}")
     st.stop()
-provisional = "" if loaded.info["status"] == "final" else "**Geçici model.** "
-st.info(f"{provisional}{NOT_APPROVED}")
+labels = {"reference": "**Geçici model.** ", "demo": "**Demo, yapay veri.** "}
+st.info(f"{labels.get(loaded.info['status'], '')}{NOT_APPROVED}")
 screen = st.sidebar.radio("Ekran", list(SCREENS), key="screen")
 SCREENS[screen](loaded)

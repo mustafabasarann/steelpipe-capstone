@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import shap
 from sklearn.base import BaseEstimator
+from sklearn.ensemble import VotingRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 
@@ -30,6 +31,10 @@ def contributions(
     base + sum of contributions equals the prediction. They describe what the model uses; they
     do not show that changing an input changes the pipe.
     """
+    if isinstance(model, VotingRegressor):  # an equal average, and contributions are additive
+        parts = [contributions(member, background, inputs) for member in model.estimators_]
+        tables, bases = zip(*parts, strict=True)
+        return sum(tables) / len(tables), float(np.mean(bases))
     if not isinstance(model, Pipeline):  # the grade mean: the grade explains everything
         base = float(np.mean(model.predict(background)))
         table = pd.DataFrame(0.0, index=inputs.index, columns=inputs.columns)

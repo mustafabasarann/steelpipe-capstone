@@ -43,7 +43,7 @@ PINNED_LIBRARIES = ("python", "numpy", "pandas", "scikit-learn", "xgboost", "lig
 class ModelConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    status: Literal["reference", "final"]
+    status: Literal["reference", "final", "demo"]
     experiment: str
     models: dict[Literal["uts", "ys"], str]
 

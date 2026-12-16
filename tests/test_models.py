@@ -1,9 +1,10 @@
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import graded_records
 
 from steelpipe.features.build import FeatureSpec, build_features, carbon_equivalent
-from steelpipe.models.registry import MODELS, make_model
+from steelpipe.models.registry import AVERAGE, MODELS, make_model
 
 SPEC = FeatureSpec()
 
@@ -34,6 +35,18 @@ def test_models_handle_blanks_and_unseen_categories(make_dataset, records, name)
     prediction = model.predict(build_features(make_dataset(records).frame, SPEC))
     assert prediction.shape == (40,)
     assert np.isfinite(prediction).all()
+
+
+def test_average_is_the_mean_of_ridge_and_xgboost(make_dataset):
+    frame = make_dataset(graded_records()).frame
+    features = build_features(frame, SPEC)
+    found = {
+        name: make_model(name, SPEC, seed=3).fit(features, frame["ys"]).predict(features)
+        for name in ("ridge", "xgboost", AVERAGE)
+    }
+    np.testing.assert_allclose(found[AVERAGE], (found["ridge"] + found["xgboost"]) / 2)
+    with pytest.raises(ValueError, match="no settings"):
+        make_model(AVERAGE, SPEC, 0, {"alpha": 1.0})
 
 
 def test_grade_mean_uses_grade_and_falls_back_to_overall_mean():

@@ -9,7 +9,7 @@ from steelpipe.evaluation.sensitivity import chronological_split, rolling_splits
 from steelpipe.explain.shap_report import contributions, importance_row
 from steelpipe.features.build import FeatureSpec, build_features
 from steelpipe.models.intervals import conformal_quantile, error_margins, measured_coverage
-from steelpipe.models.registry import make_model
+from steelpipe.models.registry import MODELS, make_model
 
 
 def test_conformal_quantile_uses_the_finite_sample_rank():
@@ -39,9 +39,7 @@ def test_coverage_is_close_to_nominal_and_uses_only_other_folds():
     assert held_out["overall"]["coverage"] < 0.85
 
 
-@pytest.mark.parametrize(
-    "name", ["grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp"]
-)
+@pytest.mark.parametrize("name", [name for name in MODELS if name != "mean"])
 def test_contributions_add_up_to_the_prediction(make_dataset, name):
     frame = make_dataset(graded_records()).frame.assign(c=0.15, si=0.02)  # only the grade varies
     spec = FeatureSpec()

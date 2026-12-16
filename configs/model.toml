@@ -1,8 +1,7 @@
-# Model served by the application. "reference" is provisional: final models need the user's approval.
-status = "reference"
-experiment = "0005-nested-tuning"
+# Models served by the application, chosen separately per target (docs/decisions/0009-final-models.md).
+status = "final"
+experiment = "0012-final-grouped"
 
-# "selected": the choice of the nested procedure on all records (docs/experiments/0005-nested-tuning.md).
 [models]
-uts = "selected"
-ys = "selected"
+uts = "xgboost"
+ys = "ridge_xgboost_average"

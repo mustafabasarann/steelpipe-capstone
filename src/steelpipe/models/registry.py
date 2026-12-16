@@ -8,7 +8,7 @@ from lightgbm import LGBMRegressor
 from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.dummy import DummyRegressor
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.ensemble import RandomForestRegressor, VotingRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import Ridge
 from sklearn.neural_network import MLPRegressor
@@ -19,8 +19,9 @@ from xgboost import XGBRegressor
 
 from steelpipe.features.build import FeatureSpec
 
+AVERAGE = "ridge_xgboost_average"  # equal weights, see docs/decisions/0009
 # From simplest to most complex.
-MODELS = ("mean", "grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp")
+MODELS = ("mean", "grade_mean", "ridge", "random_forest", "lightgbm", "xgboost", "mlp", AVERAGE)
 
 
 class GradeMeanRegressor(RegressorMixin, BaseEstimator):
@@ -63,6 +64,11 @@ def make_model(
         if not spec.use_grade:
             raise ValueError("grade_mean needs the grade column")
         return GradeMeanRegressor()
+    if name == AVERAGE:
+        if params:
+            raise ValueError("the average has no settings of its own")
+        members = ("ridge", "xgboost")
+        return VotingRegressor([(m, make_model(m, spec, seed, n_jobs=n_jobs)) for m in members])
     if name == "ridge":
         return Pipeline(
             [

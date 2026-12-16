@@ -19,6 +19,7 @@ from steelpipe.data.loader import parse_workbook
 from steelpipe.evaluation.experiment import ExperimentConfig, run_experiment
 from steelpipe.evaluation.splits import build_manifest
 from steelpipe.models.bundle import ModelConfig, train_bundle
+from steelpipe.models.registry import AVERAGE
 
 FOLDER = PROJECT_ROOT / "artifacts" / "models" / "demo"
 GRADES = {"ORNEK-A": (0.08, 520, 440), "ORNEK-B": (0.17, 640, 580), "ORNEK-C": (0.35, 780, 690)}
@@ -67,13 +68,11 @@ def main() -> None:
         name="demo",
         purpose="invented data",
         scheme="grouped",
-        models=("grade_mean", "ridge", "xgboost"),
+        models=("grade_mean", "ridge", "xgboost", AVERAGE),
         features={"carbon_equivalent": "iiw"},
     )
     run_experiment(config, dataset, contract, manifest, FOLDER)
-    model = ModelConfig(
-        status="reference", experiment="demo", models={"uts": "ridge", "ys": "ridge"}
-    )
+    model = ModelConfig(status="demo", experiment="demo", models={"uts": "xgboost", "ys": AVERAGE})
     train_bundle(model, dataset, FOLDER, FOLDER)
     print(f"demo bundle: {FOLDER}")
 

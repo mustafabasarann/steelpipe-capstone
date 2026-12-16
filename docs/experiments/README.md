@@ -15,5 +15,6 @@ sınırlamalar. Satır düzeyinde tahminler `artifacts/` altında kalır. Başar
 | [0008](0008-warning-quality.md) | Tamamlandı, VERIFIED |
 | [0009](0009-selection-stability.md) | Tamamlandı, VERIFIED |
 | [0010](0010-candidate-check.md) | Tamamlandı, VERIFIED |
-| [0011](0011-final-selection.md) | Çalışıyor |
+| [0011](0011-final-selection.md) | Tamamlandı, VERIFIED |
+| [0012–0013](0012-final-models.md) | Çalışıyor |
 | [historical_100_runs](historical_100_runs.md) | Arşiv, 0003 ile yeniden üretildi |

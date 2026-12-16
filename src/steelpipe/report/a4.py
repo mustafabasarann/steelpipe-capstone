@@ -103,7 +103,11 @@ def _header(page: FPDF, inputs: PipeInputs, created: date, info: dict) -> None:
     page.set_text_color(*BLUE)
     page.cell(WIDTH, 8, "Çelik boru dayanım tahmin raporu", new_x="LMARGIN", new_y="NEXT")
     page.set_text_color(*GREY)
-    status = "" if info["status"] == "final" else "  |  GEÇİCİ MODEL, üretim kararı için değildir"
+    labels = {
+        "reference": "  |  GEÇİCİ MODEL, üretim kararı için değildir",
+        "demo": "  |  DEMO, yapay veri",
+    }
+    status = labels.get(info["status"], "")
     _text(page, f"{created:%d.%m.%Y}  |  Sac kalite: {inputs.grade}{status}")
     page.set_text_color(0)
 
@@ -258,6 +262,7 @@ def _method(page: FPDF, grade: str, info: dict) -> None:
         page,
         f"Tüm kalitelerde, yeni siparişleri taklit eden testte {'; '.join(parts)}. "
         f"Beklenen aralık, bu testteki tahminlerin %90'ını kapsar. "
+        "Model aynı kayıtlarla seçildi; bağımsız bir test kümesi yoktur. "
         f"Model {info['records']} kayıtla eğitildi "
         f"(veri {info['data_sha256'][:8]}, deney {info['experiment']}).",
         8,
